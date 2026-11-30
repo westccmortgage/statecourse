@@ -11,12 +11,12 @@ let busy = false;
 
 function show(data) {
   nextStep = data.next;
+  el('demoNote').hidden = false;
   const reader = el('ruleReader');
   el('rules').hidden = !reader && Boolean(data.acceptedAt);
   reader?.toggleAttribute('open', !data.acceptedAt);
   el('consent').hidden = Boolean(data.acceptedAt);
   el('checkpoints').hidden = !data.acceptedAt;
-  el('account').hidden = true;
   el('status').textContent = data.acceptedAt ? 'Your Rules of Conduct acceptance is recorded.' : '';
   const done = data.steps.filter(step => step.verified).length;
   el('count').textContent = 'View checkpoints (' + done + ' of ' + data.steps.length + ' verified)';
@@ -36,15 +36,14 @@ async function requestStep(action, extra) {
   const response = await fetch('/api/student/nmls/demo', { method: 'POST', credentials: 'same-origin',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) });
   if (response.status === 401) {
-    el('account').hidden = false;
-    el('rules').hidden = false;
-    el('ruleReader')?.setAttribute('open', '');
-    el('checkpoints').hidden = true;
-    el('consent').hidden = true;
-    el('status').textContent = '';
+    location.replace('/student/sign-in/?return_to=%2Fstudent%2Fnmls-course%2F');
     return null;
   }
   const data = await response.json();
+  if (response.status === 403 && data.error === 'demo_access_restricted') {
+    location.replace('/student/nmls-course/');
+    return null;
+  }
   if (!response.ok) throw new Error(messages[data.error] || 'Your course could not be opened. Please try again.');
   return data;
 }

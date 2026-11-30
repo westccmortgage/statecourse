@@ -90,7 +90,7 @@ export async function registerStudent(input = {}) {
     throw Object.assign(new Error("invalid_registration"), { statusCode: 400 });
   }
   const origin = String(process.env.STATECOURSE_BASE_URL || "").replace(/\/$/,"");
-  const continuation = input.returnTo === '/student/nmls-demo/' ? input.returnTo :
+  const continuation = ['/student/nmls-demo/', '/student/nmls-course/'].includes(input.returnTo) ? '/student/nmls-course/' :
     learningPath ? entryPath(learningPath) : practiceReturn;
   const confirmationPath='/student/sign-in/'+(continuation?'?return_to='+encodeURIComponent(continuation):'');
   const redirect = origin.startsWith("https://") ? `?redirect_to=${encodeURIComponent(origin+confirmationPath)}` : "";

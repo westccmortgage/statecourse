@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { dbRequest } from '../db.mjs';
+import { isMortgageDemoEmail } from '../nmls-course-entry.mjs';
 import { NMLS_CREDIT_CHECKPOINTS, NMLS_CREDIT_REVIEW } from '../../../../config/nmls/credit-review.mjs';
 
 // Which identity check a student owes, and the record that proves one was passed.
@@ -82,6 +83,10 @@ export function createChallengeStore({ request = dbRequest, now = () => Date.now
       if (!uuid(id)) return null;
       const row = (await select(`id=eq.${encodeURIComponent(id)}&select=*&limit=1`))?.[0];
       if (!row || row.status !== 'pending') return null;
+      if (demonstration) {
+        const [owner] = await request(`students?id=eq.${encodeURIComponent(row.student_id)}&account_status=eq.active&select=email&limit=1`);
+        if (!isMortgageDemoEmail(owner?.email)) return null;
+      }
       if (Date.parse(row.expires_at) <= now()) { await move(id, 'pending', { status: 'expired' }); return null; }
       // A callback that names a different identifier is not an answer to this check.
       if (uid !== undefined && uid !== row.uid) { await move(id, 'pending', { status: 'failed', completed_at: iso(now()) }); return null; }

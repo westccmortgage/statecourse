@@ -319,9 +319,20 @@ export function mountTrainingWorkspace({ document: doc = globalThis.document, wi
     destroy() { clearTimer(idleTimer); clearPoll(poll); listeners.forEach(remove => remove()); client.stop(); clearPrivate(); } };
 }
 // The reviewers' course page mounts this workspace itself, with its own wording.
-if (typeof document !== 'undefined' && typeof window !== 'undefined' && !document.querySelector('[data-nmls-course]')) mountTrainingWorkspace();
+if (typeof document !== 'undefined' && typeof window !== 'undefined' && !document.querySelector('[data-nmls-course]')) {
+  mountTrainingWorkspace({ onView({ snapshot }) {
+    if (snapshot && ['regulator_reviewer', 'student_reviewer'].includes(snapshot.accessMode)) {
+      window.location.replace('/student/nmls-course/?enrollment_id=' + encodeURIComponent(snapshot.enrollmentId));
+    }
+  } });
+}
 
-const demonstrationReturn = document.getElementById('returnToBioSigDemo');
-if (demonstrationReturn && new URLSearchParams(location.search).get('from') === 'biosig-demo') {
-  demonstrationReturn.hidden = false;
+if (typeof document !== 'undefined') {
+  const back = document.getElementById('returnToBioSigDemo');
+  if (back && new URLSearchParams(location.search).get('from') === 'biosig-demo') {
+    fetch('/api/student/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(session => { back.hidden = session?.mortgageDemo !== true; })
+      .catch(() => { back.hidden = true; });
+  }
 }

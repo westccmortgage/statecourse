@@ -43,7 +43,7 @@ for(const vertical of ['real-estate','mortgage'])for(const goal of ['practice','
   const saved=f.calls.find(c=>c.url==='/api/student/learning-path').body;
   assert.deepEqual(saved,{vertical,goal,state:'CA'});assert.equal(f.calls.some(c=>c.body?.notify),false);
   if(vertical==='mortgage' && goal==='renew'){
-   assert.deepEqual(f.navigations,['/student/nmls-demo/']);
+   assert.deepEqual(f.navigations,['/student/nmls-course/']);
    assert.equal(f.document.getElementById('availabilityPanel').hidden,true);
    return;
   }

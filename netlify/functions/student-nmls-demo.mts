@@ -9,10 +9,11 @@ export default function demo(request: Request) {
     try {
       const auth = await requireStudentSession(event);
       if (auth.refreshedSession) cookies = sessionCookies(auth.refreshedSession);
-      return sessionResponse(200, await studentDemo(auth.student, JSON.parse(event.body)), cookies);
+      const student = { ...auth.student, email_confirmed_at: auth.user.email_confirmed_at };
+      return sessionResponse(200, await studentDemo(student, JSON.parse(event.body)), cookies);
     } catch (error) {
       const code = (error as Error).message;
-      const allowed = ['invalid_request', 'rules_agreement_required', 'course_access_unavailable',
+      const allowed = ['invalid_request', 'rules_agreement_required', 'course_access_unavailable', 'demo_access_restricted',
         'student_auth_required', 'invalid_student_session', 'biosig_not_configured',
         'biosig_identifier_unavailable', 'biosig_launch_unavailable', 'nmls_training_gate_closed'];
       return sessionResponse(Number((error as { statusCode?: number }).statusCode) || 503,

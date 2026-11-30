@@ -139,6 +139,7 @@ function card(enrollment) {
 
 function render(data) {
   const enrollments = data.enrollments || [];
+  document.getElementById('mortgageCourseEntry').hidden = enrollments.some(item => item.credit_review && item.access_status === 'active');
   const active = enrollments.filter((item) => item.enrollment_status === "active" || item.enrollment_status === "qa_non_credit");
   const completed = enrollments.filter((item) => item.course_id==='nmls-ce-2026-comprehensive-8'&&item.enrollment_origin==='training'?item.training_completed===true&&item.credit_review?.version!=='open':item.completed_at || item.regulatory_credit_status === "earned");
   const completedIds = new Set(completed.map((item) => item.enrollment_id));

@@ -7,7 +7,7 @@ const stateSelect=$('entryState');let selected=null,practice=null,opening=false;
 $('entryVertical').textContent=vertical==='mortgage'?'Mortgage / NMLS':'Real Estate';
 $('entryTitle').textContent=titles[goal];
 const mortgageRenewal = vertical === 'mortgage' && goal === 'renew';
-if (mortgageRenewal) $('courseDemoEntry').hidden = false;
+if (mortgageRenewal) $('mortgageCourseEntry').hidden = false;
 $('changePath').href=vertical==='mortgage'?'/mortgage/':'/get-licensed/';
 for(const code of [...ENTRY_STATES].sort())stateSelect.add(new Option(code,code));
 async function stateNames(){try{const r=await fetch('/data/state-registry.json');if(!r.ok)return;const data=await r.json();for(const option of stateSelect.options){const state=data.states.find(s=>s.state_code===option.value);if(state)option.textContent=state.state_name;}}catch{}}
@@ -38,7 +38,7 @@ async function continuePath(){
   const type=vertical==='mortgage'?(goal==='renew'?'mortgage_continuing_education':'mortgage_prelicense'):(goal==='renew'?'real_estate_continuing_education':'real_estate_prelicense');
   const credits=goal!=='practice'&&config.mode==='live'&&config.productionPaymentsEnabled===true?(config.courses||[]).filter(c=>(c.state===selected.state||(vertical==='mortgage'&&c.state==='US'))&&c.productType===type&&c.checkoutEnabled===true&&!c.qaOnly):[];
   if (mortgageRenewal && credits.length === 0) {
-   location.replace('/student/nmls-demo/');
+   location.replace('/student/nmls-course/');
    return;
   }
   $('creditCourses').replaceChildren();

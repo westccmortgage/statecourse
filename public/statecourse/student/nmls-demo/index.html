@@ -10,17 +10,16 @@
 <header class="entry-header"><a class="national-brand" href="/">StateCourse</a><nav aria-label="Account"><a href="/student/">My Courses</a></nav></header>
 <main class="entry-shell demo">
   <h1>Mortgage CE</h1>
-  <p class="demo-note">Course demonstration · No CE credit</p>
+  <p class="demo-note" id="demoNote" hidden>Course demonstration · No CE credit</p>
   <p id="status" role="status" aria-live="polite">Opening your course…</p>
-  <p id="account" hidden><a href="/student/sign-in/?return_to=%2Fstudent%2Fnmls-demo%2F">Sign in</a> or <a href="/student/register/?return_to=%2Fstudent%2Fnmls-demo%2F">create a student account</a> to begin.</p>
   <section id="checkpoints" hidden aria-labelledby="checksTitle">
     <h2 id="checksTitle">Identity verification</h2>
     <button class="cta-button" type="button" id="launch" hidden>Start BioSig-ID</button>
     <p id="lessonLink" hidden><a id="lessons" href="/student/">Open the course lessons →</a></p>
     <details class="checkpoint-history"><summary><span id="count">View all eight checkpoints</span></summary><ol id="steps"></ol></details>
-    <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">BioSig-ID enrollment instructions</a> · <a href="/student/nmls-demo/rules-v4.pdf" target="_blank" rel="noopener">NMLS rules (PDF)</a></p>
+    <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">BioSig-ID enrollment instructions</a> · <a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf" target="_blank" rel="noopener">NMLS rules (PDF)</a></p>
   </section>
-  <section id="rules" aria-labelledby="rulesTitle">
+  <section id="rules" aria-labelledby="rulesTitle" hidden>
     <details id="ruleReader" open>
       <summary><h2 id="rulesTitle">NMLS Rules of Conduct</h2></summary>
       <p>Read the full Rules of Conduct for Students, version 4, before your first identity check.</p>
@@ -140,6 +139,6 @@
   </section>
   <button id="retry" hidden type="button">Check course status again</button>
 </main>
-<script type="module" src="demo.mjs?v=20261130-inline"></script>
+<script type="module" src="demo.mjs?v=20261130-access"></script>
 </body>
 </html>

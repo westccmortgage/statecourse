@@ -60,10 +60,17 @@ document.querySelector(".password-toggle").addEventListener("click", (event) => 
   password.focus();
 });
 
+async function signedInDestination(response) {
+  const destination = returnPath();
+  if (destination !== '/student/') return destination;
+  const data = await response.json().catch(() => ({}));
+  return data.mortgageDemo === true ? '/student/nmls-demo/' : destination;
+}
+
 async function existingSession() {
   if (document.documentElement.dataset.authCallback === "true") return;
   const response = await fetch("/api/student/session", { credentials: "same-origin" }).catch(() => null);
-  if (response?.ok) location.replace(returnPath());
+  if (response?.ok) location.replace(await signedInDestination(response));
 }
 
 form.addEventListener("submit", async (event) => {
@@ -102,7 +109,7 @@ form.addEventListener("submit", async (event) => {
       throw Object.assign(new Error("sign_in_failed"), { userMessage: text });
     }
     password.value = "";
-    location.replace(returnPath());
+    location.replace(await signedInDestination(response));
   } catch (error) {
     message.textContent = error.userMessage || "We could not connect to sign-in. Check your connection and try again.";
     message.classList.add("error");

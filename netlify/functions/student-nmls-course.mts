@@ -7,6 +7,8 @@ import { creditReviewPresentation, reviewerOnlyRpc } from './_lib/nmls-credit-re
 import { createChallengeStore, identityGate, identityStatus } from './_lib/biosig/checkpoints.mjs';
 import { biosigConfig } from '../../config/nmls/biosig.mjs';
 import { nmlsCheckpointMode } from '../../config/nmls/credit-review.mjs';
+import { mortgageCourseDestination } from './_lib/nmls-course-entry.mjs';
+import { courseConductAccepted } from './_lib/biosig/course-conduct.mjs';
 
 // The credit version of the national mortgage course, for NMLS reviewer accounts only.
 // It runs the same pinned course and the same saved progress as free training, and
@@ -40,13 +42,19 @@ export default async function handler(request: Request): Promise<Response> {
     finally { reader?.releaseLock(); }
     const auth = await requireStudentSession(event);
     if (auth.refreshedSession) for (const cookie of sessionCookies(auth.refreshedSession)) headers.append('set-cookie', cookie);
+    if ((input as {operation?: string} | null)?.operation === 'entry') {
+      return reply(200, { href: await mortgageCourseDestination(auth.user) });
+    }
     let context: { reviewRole?: string } | null = null;
     const reviewer = reviewerOnlyRpc(rpc);
     const read = async (name: string, args: unknown) => { const value = await reviewer(name, args); if (name === 'nmls_training_context') context = value; return value; };
     const identity = nmlsCheckpointMode() === 'biosig' ? { store: createChallengeStore(), config: biosigConfig() } : null;
     const result = await executeNmlsTraining(input, auth.student.id, { rpc: identity ? identityGate(read, input, identity) : read });
     const body = creditReviewPresentation(await withNmlsMedia(result.body));
-    if (identity && body?.creditReview && (input as { operation?: string })?.operation === 'snapshot') body.creditReview.checkpoints.identity = await identityStatus(context, identity);
+    if (identity && body?.creditReview && (input as { operation?: string })?.operation === 'snapshot') {
+      const check = await identityStatus(context, identity);
+      body.creditReview.checkpoints.identity = check && { ...check, conductRequired: !await courseConductAccepted(body.enrollmentId) };
+    }
     return reply(result.status, body);
   } catch (error) {
     const code = (error as Error)?.message;

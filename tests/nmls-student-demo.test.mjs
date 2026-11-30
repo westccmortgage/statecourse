@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { DEMO_STEPS, ROCS_URL, studentDemo } from '../netlify/functions/_lib/biosig/student-demo.mjs';
 import { biosigConfig } from '../config/nmls/biosig.mjs';
 import { NMLS_TRAINING_COURSE as course } from '../config/nmls-course-identity.mjs';
+import { mortgageCourseDestination } from '../netlify/functions/_lib/nmls-course-entry.mjs';
 
 function fixture(email) {
-  const student = { id: 'learner-1', email, firstName: 'Test', lastName: 'Student' };
+  const student = { id: 'learner-1', email, email_confirmed_at: '2026-11-30', firstName: 'Test', lastName: 'Student' };
   const enrollment = { id: 'enrollment-1', student_id: student.id, course_id: course.id,
     course_version: course.version, status: 'active', enrollment_origin: 'training', compliance_credit_eligible: false };
   let consent, pending;
@@ -40,32 +41,35 @@ function fixture(email) {
     answer: () => { assert.ok(pending); successes.push(pending.d3); pending = null; } };
 }
 
-test('a new student accepts ROCS and completes eight distinct vendor steps on one enrollment', async () => {
-  const f = fixture('new-learner@example.test');
-  const status = await f.call({ action: 'status' });
-  assert.equal(status.acceptedAt, null);
-  assert.equal(status.lessons, null);
-  await assert.rejects(f.call({ action: 'launch', step: 'Begin' }), /rules_agreement_required/);
-  await assert.rejects(f.call({ action: 'accept', agreed: false, version: '4' }), /rules_agreement_required/);
-  const accepted = await f.call({ action: 'accept', agreed: true, version: '4' });
-  assert.ok(accepted.acceptedAt);
-  await f.call({ action: 'launch', step: 'FinalExam' });
-  assert.equal(f.launched.length, 0);
-  for (const [, name] of DEMO_STEPS) {
-    assert.ok((await f.call({ action: 'launch', step: name })).redirect);
-    assert.ok(f.launched.at(-1).includes('&d3=' + name + '&'));
-    assert.equal((await f.call({ action: 'status' })).next, name, 'launch alone cannot advance the learner');
-    f.answer();
-    assert.match((await f.call({ action: 'status' })).lessons, /^\/student\/nmls-training\//);
-  }
-  const end = await f.call({ action: 'status' });
-  assert.equal(end.next, null);
-  assert.equal(end.steps.filter(step => step.verified).length, 8);
-  assert.equal(f.launched.length, 8);
-});
+for (const email of ['eight_test_1@statecourse.com', 'eight_test_2@statecourse.com']) {
+  test(email + ' starts at zero, accepts ROCS and completes eight distinct steps on one isolated test enrollment', async () => {
+    const f = fixture(email);
+    const status = await f.call({ action: 'status' });
+    assert.equal(status.acceptedAt, null);
+    assert.equal(status.next, 'Begin'); assert.equal(status.steps.filter(item => item.verified).length, 0);
+    assert.equal(status.lessons, null);
+    await assert.rejects(f.call({ action: 'launch', step: 'Begin' }), /rules_agreement_required/);
+    await assert.rejects(f.call({ action: 'accept', agreed: false, version: '4' }), /rules_agreement_required/);
+    const accepted = await f.call({ action: 'accept', agreed: true, version: '4' });
+    assert.ok(accepted.acceptedAt);
+    await f.call({ action: 'launch', step: 'FinalExam' });
+    assert.equal(f.launched.length, 0);
+    for (const [, name] of DEMO_STEPS) {
+      assert.ok((await f.call({ action: 'launch', step: name })).redirect);
+      assert.ok(f.launched.at(-1).includes('&d3=' + name + '&'));
+      assert.equal((await f.call({ action: 'status' })).next, name, 'launch alone cannot advance the learner');
+      f.answer();
+      assert.match((await f.call({ action: 'status' })).lessons, /^\/student\/nmls-training\//);
+    }
+    const end = await f.call({ action: 'status' });
+    assert.equal(end.next, null);
+    assert.equal(end.steps.filter(step => step.verified).length, 8);
+    assert.equal(f.launched.length, 8);
+  });
+}
 
 test('enrollment ownership, course scope and a genuine configured vendor launch are required', async () => {
-  const f = fixture('another@example.test');
+  const f = fixture('EIGHT_TEST_2@STATECOURSE.COM');
   const original = { ...f.enrollment };
   for (const patch of [{ student_id: 'another' }, { enrollment_origin: 'paid' }, { compliance_credit_eligible: true }]) {
     Object.assign(f.enrollment, original, patch);
@@ -76,4 +80,38 @@ test('enrollment ownership, course scope and a genuine configured vendor launch 
   f.deps.mode = () => 'off';
   await assert.rejects(f.call({ action: 'launch', step: 'Begin' }), /biosig_not_configured/);
   assert.equal(f.launched.length, 0);
+});
+
+test('ordinary and reviewer accounts cannot read, accept or launch demonstration steps', async () => {
+  for (const email of ['jesquina@csbs.org', 'mgallagher@csbs.org', 'nmls-open-review@statecourse.com',
+    'someone@example.test', 'eight_test_3@statecourse.com', 'eight_test_1+test@statecourse.com']) {
+    const f = fixture(email);
+    f.deps.enroll = () => assert.fail('a restricted request must not even enroll the student');
+    for (const action of ['status', 'accept', 'launch']) {
+      await assert.rejects(f.call({ action, agreed: true, version: '4', email: 'eight_test_1@statecourse.com' }),
+        { message: 'demo_access_restricted', statusCode: 403 });
+    }
+  }
+  await assert.rejects(studentDemo({ id: 'pending', email: 'eight_test_2@statecourse.com' }, { action: 'status' }),
+    { message: 'demo_access_restricted' });
+});
+
+test('mortgage entry uses the verified account and an assigned reviewer enrollment before practice', async () => {
+  const cannotCall = () => assert.fail('unexpected database operation');
+  const user = email => ({ id: 'owner', email, email_confirmed_at: '2026-11-30' });
+  for (const email of ['eight_test_1@statecourse.com', 'eight_test_2@statecourse.com']) {
+    assert.equal(await mortgageCourseDestination(user(email), { request: cannotCall, enroll: cannotCall }), '/student/nmls-demo/');
+  }
+  for (const email of ['jesquina@csbs.org', 'mgallagher@csbs.org', 'nmls-open-review@statecourse.com']) {
+    const href = await mortgageCourseDestination(user(email), { enroll: cannotCall, request: async path => {
+      assert.ok(path.includes('student_id=eq.owner') && path.includes('review_role=in.(student_reviewer,regulator_reviewer)'));
+      return [{ id: 'assigned', status: 'active' }];
+    } });
+    assert.equal(href, '/student/nmls-course/?enrollment_id=assigned');
+  }
+  assert.equal(await mortgageCourseDestination(user('expired@example.test'), { enroll: cannotCall,
+    request: async () => [{ id: 'old', status: 'withdrawn' }] }), '/student/');
+  const { enrollment } = fixture('regular@example.test');
+  assert.equal(await mortgageCourseDestination({ ...user('regular@example.test'), id: enrollment.student_id }, {
+    request: async () => [], enroll: async () => ({ enrollment }) }), '/student/nmls-training/?enrollment_id=enrollment-1');
 });

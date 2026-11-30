@@ -46,6 +46,15 @@ test('free-training HTTP keeps actual student authentication and strict private 
     assert.equal(response.headers.get('cache-control'), 'no-store, private'); assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff'); assert.equal(response.headers.get('access-control-allow-origin'), null);
   });
+  await t.test('a timed reviewer using an old bookmark must study through the review course', async () => {
+    snapshot.reviewRole = 'student_reviewer'; calls = [];
+    const body = await (await handler(request())).json();
+    assert.equal(body.accessMode, 'student_reviewer');
+    const response = await handler(request({ operation: 'teaching', command: { enrollmentId, expectedRevision: 0, eventId: randomUUID(), action: { kind: 'resume', sessionId: null } } }));
+    assert.equal(response.status, 403);
+    assert.ok(!calls.includes('/rest/v1/rpc/nmls_training_commit'));
+    snapshot.reviewRole = null;
+  });
   await t.test('existing session refresh is retained without leaking tokens', async () => {
     const response = await handler(request(input, { authorization: 'Bearer expired', cookie: '__Host-sc_refresh=fixture-refresh' }));
     assert.equal(response.status, 200); assert.equal(response.headers.getSetCookie().length, 2);

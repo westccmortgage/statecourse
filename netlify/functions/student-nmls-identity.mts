@@ -5,6 +5,7 @@ import { reviewerOnlyRpc } from './_lib/nmls-credit-review.mjs';
 import { checkpointD3, createChallengeStore, dueCheckpoint } from './_lib/biosig/checkpoints.mjs';
 import { buildNmlsArgumentString, requestBiosigRedirect } from './_lib/biosig/sso.mjs';
 import { resolveBiosigUid } from './_lib/biosig/identifier.mjs';
+import { courseConductAccepted, recordCourseConduct } from './_lib/biosig/course-conduct.mjs';
 import { biosigConfig } from '../../config/nmls/biosig.mjs';
 import { NMLS_CREDIT_CHECKPOINTS, nmlsCheckpointMode } from '../../config/nmls/credit-review.mjs';
 
@@ -27,7 +28,7 @@ export default async function handler(request: Request): Promise<Response> {
     if (!/^application\/json(?:\s*;\s*charset="?utf-8"?)?\s*$/i.test(request.headers.get('content-type') || '')) return reply(415, { error: 'json_required' });
     const text = await request.text();
     if (text.length > MAX_BYTES) return reply(413, { error: 'request_too_large' });
-    let input: { enrollmentId?: unknown; inSession?: unknown };
+    let input: { enrollmentId?: unknown; inSession?: unknown; agreedToRocsVersion?: unknown };
     try { input = JSON.parse(text); } catch { return reply(400, { error: 'invalid_json' }); }
     if (!input || typeof input !== 'object' || !uuid(input.enrollmentId)) return reply(400, { error: 'enrollment_required' });
     const enrollmentId = String(input.enrollmentId).toLowerCase();
@@ -41,6 +42,11 @@ export default async function handler(request: Request): Promise<Response> {
     const studentId = String(auth.student.id).toLowerCase();
     const context = await reviewerOnlyRpc(rpc)('nmls_training_context', { p_student_id: studentId, p_enrollment_id: enrollmentId, p_event_id: null });
     if (context.reviewRole !== 'student_reviewer' || context.enrollmentId !== enrollmentId) return reply(403, { error: 'nmls_course_review_access_required' });
+
+    if (!await courseConductAccepted(enrollmentId)) {
+      if (input.agreedToRocsVersion !== '4') return reply(409, { error: 'nmls_rocs_required' });
+      await recordCourseConduct(enrollmentId);
+    }
 
     const store = createChallengeStore();
     const { rows, passed } = await store.history(enrollmentId);

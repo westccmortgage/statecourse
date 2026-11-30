@@ -1,18 +1,19 @@
 import {withLambda} from '@netlify/aws-lambda-compat';
 import { parseJson, requireSameOrigin } from "./_lib/http.mjs";
+import { isMortgageDemoUser } from "./_lib/nmls-course-entry.mjs";
 import { clearSessionCookies, requireStudentSession, sessionCookies, sessionResponse, signInStudent, signOutStudent } from "./_lib/student-session.mjs";
 
 const handler = async (event) => {
   try {
     if (event.httpMethod === "GET") {
       const auth = await requireStudentSession(event);
-      return sessionResponse(200,{ student:auth.student },auth.refreshedSession ? sessionCookies(auth.refreshedSession) : []);
+      return sessionResponse(200,{ student:auth.student, mortgageDemo:isMortgageDemoUser(auth.user) },auth.refreshedSession ? sessionCookies(auth.refreshedSession) : []);
     }
     if (event.httpMethod === "POST") {
       requireSameOrigin(event);
       const input = parseJson(event);
       const result = await signInStudent(input.email,input.password);
-      return sessionResponse(200,{ student:result.student },sessionCookies(result.session));
+      return sessionResponse(200,{ student:result.student, mortgageDemo:isMortgageDemoUser(result.session.user) },sessionCookies(result.session));
     }
     if (event.httpMethod === "DELETE") {
       requireSameOrigin(event);

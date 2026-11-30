@@ -49,9 +49,9 @@ export const COURSE_WORDING = Object.freeze({
 
 // Asks the server to start the BioSig-ID check that is owed. The server chooses the
 // checkpoint and returns where BSI wants the student sent; this page decides nothing.
-export async function startIdentityCheck(enrollmentId, inSession = false, fetcher = globalThis.fetch) {
+export async function startIdentityCheck(enrollmentId, inSession = false, fetcher = globalThis.fetch, agreedToRocsVersion) {
   const response = await fetcher('/api/student/nmls/identity-check', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ enrollmentId, inSession }), signal: AbortSignal.timeout(25000) });
+    headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ enrollmentId, inSession, agreedToRocsVersion }), signal: AbortSignal.timeout(25000) });
   return { status: response.status, body: await response.json().catch(() => ({})) };
 }
 
@@ -62,6 +62,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   const el = id => doc.getElementById(id);
   let mode = 'off', sequence = [], queue = [], opened = false, passedBefore = null, finalCleared = false, workspace = null;
   let identity = null, identityOwed = false, identityNote = '', enrollmentId = null, pausing = false;
+  let launching = false;
   // True once study has actually run on this page. A checkpoint reached after that is part
   // of the sitting; one met on arrival is a return, which BSI is told as "Resuming-…".
   let studiedHere = false;
@@ -74,6 +75,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   function showIdentity() {
     el('checkpointPanel').hidden = !identityOwed; el('courseBody').hidden = identityOwed;
     el('checkpointContinue').hidden = true; el('identityStart').hidden = !identityOwed;
+    el('courseConduct').hidden = !identityOwed || identity?.conductRequired !== true;
     if (!identityOwed) return;
     const due = identity?.due, failed = identity?.last?.status === 'failed';
     el('checkpointPosition').textContent = due?.d3 ? `BioSig-ID checkpoint: ${due.d3}` : 'BioSig-ID checkpoint';
@@ -81,18 +83,23 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
     el('checkpointBody').textContent = `${due?.label || 'Identity verification is required'}. You will be taken to BioSig-ID to confirm your identity and then returned to this course.`;
     el('checkpointStatus').textContent = identityNote || (identity?.available === false ? `Identity verification is not available right now, so the course cannot continue yet. ${HELP}`
       : failed ? `The last identity check was not successful. You can try again. ${HELP}` : HELP);
-    el('identityStart').disabled = identity?.available === false;
+    el('identityStart').disabled = launching || identity?.available === false ||
+      (identity?.conductRequired === true && !el('courseRocsAgree').checked);
   }
   async function beginIdentity() {
-    el('identityStart').disabled = true; identityNote = 'Contacting BioSig-ID…'; showIdentity();
+    if (launching || identity?.conductRequired && !el('courseRocsAgree').checked) return;
+    launching = true; identityNote = 'Contacting BioSig-ID…'; showIdentity();
     try {
-      const { status, body } = await identityTransport(enrollmentId, studiedHere);
+      const version = identity?.conductRequired && el('courseRocsAgree').checked ? '4' : undefined;
+      const { status, body } = await identityTransport(enrollmentId, studiedHere, undefined, version);
       if (status === 200 && body.ready === true) { identityOwed = false; identityNote = ''; showIdentity(); workspace?.client.open(enrollmentId); return; }
       if (status === 200 && typeof body.redirect === 'string' && body.redirect.startsWith('https://')) { win.location.assign(body.redirect); return; }
-      identityNote = body.error === 'nmls_id_required' ? 'Add your NMLS ID in My StateCourse first. BioSig-ID identifies you by that number.'
+      if (body.error === 'nmls_rocs_required') identity = { ...identity, conductRequired: true };
+      identityNote = body.error === 'nmls_rocs_required' ? 'Read and accept the Rules of Conduct to continue.'
+        : body.error === 'nmls_id_required' ? 'Add your NMLS ID in My StateCourse first. BioSig-ID identifies you by that number.'
         : `Identity verification could not be started. You can try again. ${HELP}`;
     } catch { identityNote = `Identity verification could not be started. Check your connection and try again. ${HELP}`; }
-    showIdentity(); el('identityStart').disabled = false;
+    finally { launching = false; showIdentity(); }
   }
   function show() {
     if (mode === 'biosig') { showIdentity(); return; }
@@ -128,7 +135,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
       if (review.checkpoints.identity !== undefined) {
         identity = review.checkpoints.identity;
         // Shown up front while lessons are in progress and the owed check is not yet passed.
-        identityOwed = Boolean(identity) && !identity.ready && ['not_started', 'source', 'remediation'].includes(s.phase);
+        identityOwed = Boolean(identity) && (identity.conductRequired || !identity.ready) && ['not_started', 'source', 'remediation'].includes(s.phase);
       }
       showIdentity(); return;
     }
@@ -149,13 +156,31 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   }
   el('checkpointContinue').addEventListener('click', () => { queue.shift(); show(); });
   el('identityStart').addEventListener('click', beginIdentity);
+  el('courseRocsAgree').addEventListener('change', showIdentity);
   workspace = mountTrainingWorkspace({ document: doc, window: win, transport, wording: COURSE_WORDING,
     title: '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education', onView, beforePhaseAction, ...rest });
   return { workspace, pending: () => [...queue] };
 }
-if (typeof document !== 'undefined' && typeof window !== 'undefined') mountCourse();
+export async function openAssignedCourse({ doc = document, location = window.location, fetcher = fetch } = {}) {
+  const status = doc.getElementById('syncStatus');
+  status.textContent = 'Opening your mortgage course…';
+  try {
+    const response = await fetcher('/api/student/nmls/course', { method: 'POST', credentials: 'same-origin',
+      cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'entry' }) });
+    if (response.status === 401) {
+      location.replace('/student/sign-in/?return_to=%2Fstudent%2Fnmls-course%2F');
+      return;
+    }
+    const { href } = await response.json();
+    if (!response.ok || !(href === '/student/' || href === '/student/nmls-demo/' ||
+        /^\/student\/nmls-(course|training)\/\?enrollment_id=[a-f0-9-]{36}$/i.test(href))) throw Error();
+    location.replace(href);
+  } catch {
+    status.textContent = 'Your course could not be opened. Refresh to try again or open My StateCourse.';
+  }
+}
 
-const demonstrationReturn = document.getElementById('returnToBioSigDemo');
-if (demonstrationReturn && new URLSearchParams(location.search).get('from') === 'biosig-demo') {
-  demonstrationReturn.hidden = false;
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+  if (new URLSearchParams(window.location.search).has('enrollment_id')) mountCourse();
+  else openAssignedCourse();
 }

@@ -31,7 +31,7 @@
           sessionStorage.removeItem(demoReturnKey);
         } catch {}
         location.replace(location.pathname.startsWith("/admin/") ? "/admin/console/" :
-          resumeDemo ? "/student/nmls-demo/" : "/student/");
+          resumeDemo ? "/student/nmls-course/" : "/student/");
         return;
       } catch { show("Google sign-in could not be completed. Start again using Continue with Google."); }
     }
@@ -59,9 +59,9 @@
         try {
           sessionStorage.removeItem(demoReturnKey);
           const selection = query.get('return_to');
-          if (selection === '/student/nmls-demo/' || selection?.startsWith('/student/start/?')) {
+          if (selection === '/student/nmls-demo/' || selection === '/student/nmls-course/' || selection?.startsWith('/student/start/?')) {
             const path = new URL(selection, location.origin);
-            if (selection === '/student/nmls-demo/' ||
+            if (selection === '/student/nmls-demo/' || selection === '/student/nmls-course/' ||
                 (path.searchParams.get('vertical') === 'mortgage' && path.searchParams.get('goal') === 'renew')) {
               sessionStorage.setItem(demoReturnKey, '1');
             }

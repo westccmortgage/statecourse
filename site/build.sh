@@ -9,6 +9,7 @@ rm -rf dist
 mkdir -p dist/content/curriculum dist/content/reference dist/content/california
 
 cp -R public/statecourse/. dist/
+node scripts/embed-nmls-course-rules.mjs
 cp dist/student/course/index.html dist/student-course.html
 # Visit counting is added to the built public pages only; see the script for what is excluded.
 node scripts/inject-site-analytics.mjs dist

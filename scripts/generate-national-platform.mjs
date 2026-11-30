@@ -141,7 +141,7 @@ function entryLanding(vertical, details) {
  const mortgage=vertical==='mortgage',name=mortgage?'Mortgage / NMLS':'Real Estate';
  const choices=[['practice','Free Practice','Try real lessons and practice questions.','Start Free Practice','Non-credit practice'],['licensed','Get Licensed',mortgage?'Plan your first mortgage loan originator license.':'Plan your first real estate license.','Explore Pre-Licensing','Your first license'],['renew','Renew My License / CE','Find your next continuing education step.','Explore Continuing Education','License renewal']];
  const courseIntro = mortgage
-   ? '<h1>Mortgage education</h1><p>Enter the national CE course demonstration to read the course and try BioSig-ID. No CE credit is awarded.</p><p><a class="cta-button" href="/student/nmls-demo/">Enter the course →</a></p>'
+   ? '<h1>Mortgage education</h1><p>Sign in to open your national mortgage course. Training is available without CE credit.</p><p><a class="cta-button" href="/student/nmls-course/">Enter the course →</a></p>'
    : '<h1>Choose your path.<br/>Start with free practice.</h1><p>One free account. Real lessons, practice questions, and your next learning step.</p>';
  return `<section class="entry-hero"><p class="overline">${name}</p>${courseIntro}</section><section class="entry-actions" aria-label="Choose your learning goal">${choices.map(([goal,title,copy,cta,label])=>`<article class="entry-action"><small>${label}</small><h2>${title}</h2><p>${copy}</p><a class="cta-button" href="../student/start/?vertical=${vertical}&amp;goal=${goal}">${cta} →</a></article>`).join('')}</section><details class="entry-reassurance"><summary>Course details and state information</summary><div>${details}</div></details>`;
 }

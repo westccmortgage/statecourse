@@ -5,6 +5,7 @@ import { dbRequest, rpc } from '../db.mjs';
 import { createChallengeStore } from './checkpoints.mjs';
 import { resolveBiosigUid } from './identifier.mjs';
 import { buildNmlsArgumentString, requestBiosigRedirect } from './sso.mjs';
+import { isMortgageDemoUser } from '../nmls-course-entry.mjs';
 
 export const ROCS_URL = 'https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf';
 export const DEMO_STEPS = Object.freeze([
@@ -21,6 +22,7 @@ export async function studentDemo(student, input, {
   settings = biosigConfig, mode = nmlsCheckpointMode, identifier = resolveBiosigUid,
   launch = requestBiosigRedirect,
 } = {}) {
+  if (!isMortgageDemoUser(student)) fail('demo_access_restricted', 403);
   const { action } = input;
   if (!['status', 'accept', 'launch'].includes(action)) fail('invalid_request', 400);
   const { enrollment } = await enroll(student.id);

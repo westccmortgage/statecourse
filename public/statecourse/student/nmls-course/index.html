@@ -6,7 +6,7 @@
   <title>8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education | StateCourse</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/student/design-tokens.css">
-  <link rel="stylesheet" href="../nmls-review/nmls-review.css"><link rel="stylesheet" href="../nmls-training/nmls-training.css"><link rel="stylesheet" href="./nmls-course.css">
+  <link rel="stylesheet" href="../nmls-review/nmls-review.css"><link rel="stylesheet" href="../nmls-training/nmls-training.css"><link rel="stylesheet" href="./nmls-course.css"><link rel="stylesheet" href="../nmls-demo/demo.css">
 </head>
 <body data-nmls-course>
   <a class="skip-link" href="#main">Skip to learning workspace</a>
@@ -14,7 +14,6 @@
     <a class="brand" href="/student/"><img src="/favicon.svg" width="32" height="36" alt=""><span>StateCourse<small>Learning workspace</small></span></a>
     <nav aria-label="Account"><a href="/student/">My StateCourse</a><button id="signOut" type="button">Sign out</button></nav>
   </header>
-  <p id="returnToBioSigDemo" class="demo-return" hidden><a href="/student/nmls-demo/">← Return to the eight BioSig-ID checkpoints</a></p>
   <div class="review-notice"><strong>NMLS reviewer access · <span id="courseVersion">Course review</span></strong><span>Course application 109386, submitted for NMLS review.</span></div>
   <main id="main" tabindex="-1">
     <div class="study-heading"><div><a href="/student/">← My courses</a><h1 id="courseTitle">8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education</h1></div><button id="pauseTraining" class="secondary" type="button" hidden>Pause course</button></div>
@@ -23,6 +22,13 @@
     <section id="checkpointPanel" class="resume-panel checkpoint-panel" hidden aria-labelledby="checkpointTitle" aria-live="polite">
       <p class="eyebrow" id="checkpointPosition"></p><h2 id="checkpointTitle"></h2><p id="checkpointBody"></p>
       <p id="checkpointStatus" class="checkpoint-status"></p>
+      <div id="courseConduct" hidden>
+        <h3>NMLS Rules of Conduct</h3>
+        <p>Read the student rules before starting BioSig-ID. <a target="_blank" rel="noopener" href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf">Open the official PDF</a></p>
+        <!-- COURSE_ROCS_V4_TEXT -->
+        <p><a target="_blank" rel="noopener" href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment">BioSig-ID first-time enrollment instructions</a></p>
+        <p><label><input type="checkbox" id="courseRocsAgree"> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label></p>
+      </div>
       <button id="checkpointContinue" type="button">Continue past placeholder</button>
       <button id="identityStart" type="button" hidden>Verify my identity with BioSig-ID</button>
     </section>
@@ -47,7 +53,7 @@
     <noscript><p>JavaScript is required to load the course and save progress.</p></noscript>
   </main>
   <footer>StateCourse LLC · NMLS Course Provider ID 1405133 · Reviewer access for course application 109386.</footer>
-  <script type="module" src="./nmls-course.mjs"></script>
+  <script type="module" src="./nmls-course.mjs?v=20261130-access"></script>
 <script type="module" src="../course/blocks/course-video.mjs"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@ const controller = page('demo.mjs');
 test('all four official ROCS V4 pages are readable in the initial HTML before agreement', () => {
   const { document } = parseHTML(html);
   const rules = document.querySelector('#rules');
-  assert.equal(rules.hidden, false);
+  assert.equal(rules.hidden, true, 'the page waits for the server to authorize the demo');
   assert.equal(document.getElementById('ruleReader').hasAttribute('open'), true);
   assert.equal(rules.querySelector('object, iframe, embed'), null);
   const pages = [...rules.querySelectorAll('#rocsDocument .rocs-page')];
@@ -29,7 +29,7 @@ test('all four official ROCS V4 pages are readable in the initial HTML before ag
   assert.equal(rules.querySelectorAll('#rocsDocument ol > li').length, 10);
 });
 
-function fixture(acceptedInitially, failLaunch = false) {
+function fixture(acceptedInitially, failLaunch = false, accessResponse) {
   const { document, window } = parseHTML(html);
   const steps = [{ name: 'Begin', verified: false }];
   const calls = [], redirects = [];
@@ -37,6 +37,7 @@ function fixture(acceptedInitially, failLaunch = false) {
   const fetch = async (_url, { body }) => {
     const input = JSON.parse(body);
     calls.push(input.action);
+    if (accessResponse) return accessResponse();
     if (input.action === 'accept') {
       assert.equal(input.agreed, true);
       assert.equal(input.version, '4');
@@ -50,7 +51,8 @@ function fixture(acceptedInitially, failLaunch = false) {
     }
     return Response.json({ acceptedAt: accepted ? '2026-11-30' : null, next: 'Begin', steps, lessons: null });
   };
-  vm.runInNewContext(controller, { document, window, fetch, location: { assign: value => redirects.push(value) } });
+  vm.runInNewContext(controller, { document, window, fetch, location: {
+    assign: value => redirects.push(value), replace: value => redirects.push(value) } });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const load = async () => { window.dispatchEvent(new window.Event('pageshow')); await settle(); };
   const agree = async checked => {
@@ -64,11 +66,22 @@ function fixture(acceptedInitially, failLaunch = false) {
 test('one explicit consent submit records agreement and then starts Begin', async () => {
   const f = fixture(false);
   await f.load();
+  assert.equal(f.document.getElementById('rules').hidden, false);
   await f.agree(false);
   assert.deepEqual(f.calls, ['status']);
   await f.agree(true);
   assert.deepEqual(f.calls, ['status', 'accept', 'launch']);
   assert.equal(f.redirects.length, 1);
+});
+
+test('old demonstration bookmarks lead other accounts to their assigned course, and guests to sign-in', async () => {
+  for (const [code, expected] of [[403, '/student/nmls-course/'], [401, '/student/sign-in/?return_to=%2Fstudent%2Fnmls-course%2F']]) {
+    const f = fixture(false, false, () => Response.json({ error: 'demo_access_restricted' }, { status: code }));
+    await f.load();
+    assert.deepEqual(f.calls, ['status']);
+    assert.deepEqual(f.redirects, [expected]);
+    for (const id of ['rules','checkpoints','demoNote']) assert.equal(f.document.getElementById(id).hidden, true);
+  }
 });
 
 test('returning students and a failed launch keep the current action accessible with the list folded', async () => {

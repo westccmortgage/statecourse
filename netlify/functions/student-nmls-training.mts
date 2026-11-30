@@ -33,7 +33,17 @@ export default async function handler(request: Request): Promise<Response> {
     finally { reader?.releaseLock(); }
     const auth = await requireStudentSession(event);
     if (auth.refreshedSession) for (const cookie of sessionCookies(auth.refreshedSession)) headers.append('set-cookie', cookie);
-    const result = await executeNmlsTraining(input, auth.student.id, { rpc });
+    const snapshot = (input as { operation?: string } | null)?.operation === 'snapshot';
+    const trainingRpc = async (name: string, args: unknown) => {
+      const value = await rpc(name, args);
+      // Older training bookmarks may point to a review enrollment. Its student
+      // actions belong to the course service that enforces the identity checks.
+      if (name === 'nmls_training_context' && !snapshot && value?.reviewRole === 'student_reviewer') {
+        throw new Error('nmls_training_access_denied');
+      }
+      return value;
+    };
+    const result = await executeNmlsTraining(input, auth.student.id, { rpc: trainingRpc });
     return reply(result.status, await withNmlsMedia(result.body));
   } catch (error) {
     const result = nmlsTrainingPublicError(error); return reply(result.status, result.body);

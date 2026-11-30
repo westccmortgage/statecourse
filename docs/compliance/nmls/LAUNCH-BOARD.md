@@ -2,6 +2,15 @@
 
 # NMLS Launch Board
 
+## NMLS reviewer access and BioSig demonstration — November 30, 2026
+
+The owner completed all eight BioSig demonstration checks on one account. The
+second designated account is reserved for the instructor walkthrough. Accelerated
+navigation is confined to those two verified email addresses. Review enrollments
+use their assigned course. Open reviewers can inspect all 45 lessons directly.
+Closed reviewers follow the timed course and accept the V4 Rules of Conduct
+before their first BioSig check. The signed-in walkthrough by NMLS staff is pending.
+
 ## School call email delivery verified — 2026-11-21
 
 Owner requested all school assistant messages at `info@statecourse.com`, without

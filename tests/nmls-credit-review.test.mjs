@@ -142,6 +142,7 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
     if (target.pathname === '/auth/v1/user') return json(user);
     if (target.pathname === '/rest/v1/students') return new Response(null, { status: 204 });
     if (target.pathname === '/rest/v1/rpc/nmls_training_context') return json(snapshot);
+    if (target.pathname === '/rest/v1/console_video_delivery') return json([]);
     throw Error(`Unexpected mocked request ${target.pathname}`);
   };
   const request = (body = { operation: 'snapshot', command: { enrollmentId } }) => new Request(api, { method: 'POST',
@@ -176,5 +177,13 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
     assert.equal(body.creditReview.checkpoints.mode, 'placeholder'); assert.equal(body.creditReview.checkpoints.connected, false);
     assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_training_context']);
     delete process.env.NMLS_CREDIT_CHECKPOINTS;
+  });
+  await t.test('Open reviewers can browse every lesson when BioSig is on without a conduct or identity gate', async () => {
+    snapshot.reviewRole = 'regulator_reviewer'; process.env.NMLS_CREDIT_CHECKPOINTS = 'biosig'; calls = [];
+    const response = await handler(request()), body = await response.json();
+    assert.equal(response.status, 200); assert.equal(body.readOnly, true);
+    assert.equal(body.review.modules.flatMap(m => m.lessons).length, 45);
+    assert.equal(body.creditReview.checkpoints.identity, null);
+    assert.deepEqual(calls.filter(path => path !== '/rest/v1/console_video_delivery'), ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_training_context']);
   });
 });
