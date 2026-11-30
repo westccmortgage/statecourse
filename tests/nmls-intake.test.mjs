@@ -31,7 +31,10 @@ test('the anonymous document screen contains the four official pages, the comple
   assert.equal(document.querySelectorAll('input[type=checkbox][required]').length,2);
   assert.equal(document.querySelectorAll('input[checked]').length,0);
   assert.deepEqual([...document.querySelectorAll('#biosigGuide a')].map(a=>new URL(a.href).host),['nmlsportal.csbs.org','player.vimeo.com','mortgage.nationwidelicensingsystem.org']);
-  assert.equal(document.querySelectorAll('#biosigGuide li').length,3);
+  const originalGuide = document.querySelector('#biosigGuide .biosig-source').textContent.normalize('NFC').replace(/\s/gu, '');
+  // Published BioSig-ID provider article, excluding its decorative logo and layout whitespace.
+  assert.equal(createHash('sha256').update(originalGuide).digest('hex'), 'e31b1214235f137b16ff9d3663ecdcebeaf486457a0b5084cc5d62c5167c709d');
+  assert.equal(document.querySelectorAll('#biosigGuide ol ol li').length, 3);
   assert.equal(html.includes(GUIDE_SOURCE),false);
 });
 
