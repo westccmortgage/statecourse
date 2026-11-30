@@ -320,3 +320,8 @@ export function mountTrainingWorkspace({ document: doc = globalThis.document, wi
 }
 // The reviewers' course page mounts this workspace itself, with its own wording.
 if (typeof document !== 'undefined' && typeof window !== 'undefined' && !document.querySelector('[data-nmls-course]')) mountTrainingWorkspace();
+
+const demonstrationReturn = document.getElementById('returnToBioSigDemo');
+if (demonstrationReturn && new URLSearchParams(location.search).get('from') === 'biosig-demo') {
+  demonstrationReturn.hidden = false;
+}

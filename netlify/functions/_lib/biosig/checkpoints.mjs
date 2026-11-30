@@ -50,11 +50,12 @@ export function requirementFor(input, runtime, passed) {
   return study === 'resuming' ? null : { checkpoint: study, spend: false, owed: true };
 }
 
-export function createChallengeStore({ request = dbRequest, now = () => Date.now(), newId = randomUUID } = {}) {
+export function createChallengeStore({ request = dbRequest, now = () => Date.now(), newId = randomUUID, demonstration = false } = {}) {
+  const table = demonstration ? 'nmls_demo_challenges' : TABLE;
   const iso = ms => new Date(ms).toISOString();
-  const select = filter => request(`${TABLE}?${filter}`);
+  const select = filter => request(`${table}?${filter}`);
   // Conditional on the current status, so two callbacks or two requests cannot both win.
-  const move = async (id, from, patch) => (await request(`${TABLE}?id=eq.${encodeURIComponent(id)}&status=eq.${from}`,
+  const move = async (id, from, patch) => (await request(`${table}?id=eq.${encodeURIComponent(id)}&status=eq.${from}`,
     { method: 'PATCH', prefer: 'return=representation', body: patch }))?.[0] || null;
   return {
     async history(enrollmentId) {
@@ -68,10 +69,10 @@ export function createChallengeStore({ request = dbRequest, now = () => Date.now
     },
     async create({ enrollmentId, studentId, checkpoint, uid, d3 = step(checkpoint).d3 }) {
       // Only the newest check for an enrollment can be answered.
-      await request(`${TABLE}?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&status=eq.pending`, { method: 'PATCH', prefer: 'return=minimal', body: { status: 'expired' } });
+      await request(`${table}?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&status=eq.pending`, { method: 'PATCH', prefer: 'return=minimal', body: { status: 'expired' } });
       const row = { id: newId(), enrollment_id: enrollmentId, student_id: studentId, course_id: NMLS_CREDIT_REVIEW.courseId, checkpoint, d3, uid,
         status: 'pending', expires_at: iso(now() + CHALLENGE_LIFETIME_MS) };
-      await request(TABLE, { method: 'POST', prefer: 'return=minimal', body: row });
+      await request(table, { method: 'POST', prefer: 'return=minimal', body: row });
       return row;
     },
     fail: id => move(id, 'pending', { status: 'failed', completed_at: iso(now()) }),

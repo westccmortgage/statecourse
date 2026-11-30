@@ -38,10 +38,15 @@ async function fixture({vertical='mortgage',goal='renew',state='CA',authenticate
  return {document,window,calls,navigations,click,submit};
 }
 for(const vertical of ['real-estate','mortgage'])for(const goal of ['practice','licensed','renew']){
- test(`${vertical}/${goal}: actual entry controller preserves selection and opens the correct practice`,async()=>{
+ test(`${vertical}/${goal}: actual entry controller preserves selection and opens the requested path`,async()=>{
   const f=await fixture({vertical,goal});
   const saved=f.calls.find(c=>c.url==='/api/student/learning-path').body;
   assert.deepEqual(saved,{vertical,goal,state:'CA'});assert.equal(f.calls.some(c=>c.body?.notify),false);
+  if(vertical==='mortgage' && goal==='renew'){
+   assert.deepEqual(f.navigations,['/student/nmls-demo/']);
+   assert.equal(f.document.getElementById('availabilityPanel').hidden,true);
+   return;
+  }
   if(goal!=='practice'){
    assert.equal(f.document.getElementById('entryResult').hidden,false);
    assert.equal(f.document.getElementById('availabilityPanel').hidden,false);
@@ -67,7 +72,7 @@ test('anonymous entry redirects to signup without a preference write or lost con
  assert.equal(f.calls.some(c=>c.url==='/api/student/learning-path'),false);
 });
 test('notification persistence failure is visible and leaves retry enabled',async()=>{
- const f=await fixture({notifyFailure:true});await f.click('notifyAvailable');
+ const f=await fixture({goal:'licensed',notifyFailure:true});await f.click('notifyAvailable');
  assert.match(f.document.getElementById('notifyMessage').textContent,/not saved/);
  assert.equal(f.document.getElementById('notifyAvailable').disabled,false);
 });
@@ -82,7 +87,7 @@ test('test-mode, QA-only, closed, wrong-state and wrong-goal courses are never o
  assert.equal(live.document.getElementById('availabilityPanel').hidden,true);
 });
 test('unknown service availability and failed Auth do not become a closed-course message',async()=>{
- for(const options of [{trainingUnknown:true},{sessionFailure:true}]){
+ for(const options of [{goal:'licensed',trainingUnknown:true},{sessionFailure:true}]){
   const f=await fixture(options);assert.equal(f.document.getElementById('entryResult').hidden,true);
   assert.match(f.document.getElementById('entryMessage').textContent,/Please try again/);assert.equal(f.navigations.length,0);
  }
@@ -139,7 +144,7 @@ test('failed NMLS ID save keeps real renewal course registration closed',async()
  assert.equal(f.document.getElementById('creditCourses').hidden,true);
  assert.match(f.document.getElementById('renewalIdentityMessage').textContent,/Enter your NMLS ID/);
 });
-test('practice and renewal waitlist accounts require neither an NMLS ID nor a BioSig call',async()=>{
+test('practice and demonstration accounts require neither an NMLS ID nor a BioSig call',async()=>{
  for(const options of [{goal:'practice',live:true,courses:[ceOffer]},{goal:'renew',courses:[ceOffer]}]){
   const f=await fixture(options);assert.equal(f.document.getElementById('renewalIdentity').hidden,true);
   assert.equal(f.calls.some(c=>c.url==='/api/student/portal'||c.url.includes('identity-check')),false);

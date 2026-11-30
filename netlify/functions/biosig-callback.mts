@@ -41,8 +41,16 @@ export default async function handler(request: Request): Promise<Response> {
     // bounds the callback either way.
     if (keyed.ts !== undefined && !(Math.abs(Date.now() - Date.parse(keyed.ts)) <= CALLBACK_CLOCK_DRIFT_MS)) return refused('stale_timestamp');
     const verified = validationSucceeded(keyed);
-    const row = await createChallengeStore().answer(keyed[CHALLENGE_ARGUMENT], { uid: keyed.uid, verified });
-    if (!row) return refused(keyed[CHALLENGE_ARGUMENT] ? 'no_waiting_check' : 'no_reference');
+    const reference = keyed[CHALLENGE_ARGUMENT];
+    if (!reference) return refused('no_reference');
+    const answer = { uid: keyed.uid, verified };
+    const row = await createChallengeStore().answer(reference, answer);
+    if (!row) {
+      const demoRow = await createChallengeStore({ demonstration: true }).answer(reference, answer);
+      if (!demoRow) return refused('no_waiting_check');
+      note(demoRow.status, { checkpoint: demoRow.d3, challenge: demoRow.id, demonstration: true });
+      return xml(demoRow.status === 'verified', `${site}/student/nmls-demo/`);
+    }
     note(row.status, { checkpoint: row.d3, challenge: row.id });
     return xml(row.status === 'verified', course(row.enrollment_id));
   } catch {

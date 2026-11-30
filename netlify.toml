@@ -364,3 +364,13 @@
   to = "/.netlify/functions/learning-coach"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/student/nmls-demo/rules-v4.pdf"
+  to = "https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf"
+  status = 200
+
+[[redirects]]
+  from = "/mortgage/2027-ce/"
+  to = "/student/nmls-demo/"
+  status = 302

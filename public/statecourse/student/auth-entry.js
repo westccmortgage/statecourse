@@ -16,6 +16,8 @@
     const element = document.getElementById("authFlowMessage");
     if (element) element.textContent = text;
   };
+  // The OAuth callback has a fixed URL. Keep this course choice in this tab only.
+  const demoReturnKey = 'statecourse.oauth.mortgageDemo';
   document.addEventListener("DOMContentLoaded", async () => {
     if (error) show("The sign-in or email link was cancelled or has expired. Please try again.");
     if (code) {
@@ -23,7 +25,13 @@
       try {
         const res = await fetch("/api/student/account", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "google_finish", code }) });
         if (!res.ok) throw new Error();
-        location.replace(location.pathname.startsWith("/admin/") ? "/admin/console/" : "/student/");
+        let resumeDemo = false;
+        try {
+          resumeDemo = sessionStorage.getItem(demoReturnKey) === '1';
+          sessionStorage.removeItem(demoReturnKey);
+        } catch {}
+        location.replace(location.pathname.startsWith("/admin/") ? "/admin/console/" :
+          resumeDemo ? "/student/nmls-demo/" : "/student/");
         return;
       } catch { show("Google sign-in could not be completed. Start again using Continue with Google."); }
     }
@@ -48,6 +56,17 @@
           show(data.error === "google_not_configured" ? "Google sign-in is not available yet. Please use email and password." : "Could not start Google sign-in. Please try again shortly.");
           return;
         }
+        try {
+          sessionStorage.removeItem(demoReturnKey);
+          const selection = query.get('return_to');
+          if (selection === '/student/nmls-demo/' || selection?.startsWith('/student/start/?')) {
+            const path = new URL(selection, location.origin);
+            if (selection === '/student/nmls-demo/' ||
+                (path.searchParams.get('vertical') === 'mortgage' && path.searchParams.get('goal') === 'renew')) {
+              sessionStorage.setItem(demoReturnKey, '1');
+            }
+          }
+        } catch {}
         location.assign(data.url);
       } catch { show("Could not connect. Check your connection and try again."); }
       finally { button.disabled = false; }

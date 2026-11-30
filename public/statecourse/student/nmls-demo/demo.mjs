@@ -1,0 +1,69 @@
+const el = id => document.getElementById(id);
+const messages = {
+  biosig_not_configured: 'BioSig-ID is not enabled for this course. Your place is saved.',
+  biosig_identifier_unavailable: 'Your demonstration identifier could not be assigned. Please try again.',
+  biosig_launch_unavailable: 'BioSig-ID could not open this check. Your earlier checks are saved. Please try again.',
+  nmls_training_gate_closed: 'Enrollment for this demonstration is temporarily unavailable.',
+  rules_agreement_required: 'Read and accept the Rules of Conduct to begin.',
+};
+let nextStep = null;
+let busy = false;
+
+function show(data) {
+  nextStep = data.next;
+  el('rules').hidden = Boolean(data.acceptedAt);
+  el('consent').hidden = Boolean(data.acceptedAt);
+  el('checkpoints').hidden = !data.acceptedAt;
+  el('account').hidden = true;
+  el('status').textContent = data.acceptedAt ? 'Your Rules of Conduct acceptance is recorded.' : '';
+  const done = data.steps.filter(step => step.verified).length;
+  el('count').textContent = done + ' of ' + data.steps.length + ' checks verified.';
+  el('steps').replaceChildren(...data.steps.map(step => {
+    const item = document.createElement('li');
+    item.textContent = step.name + (step.verified ? ' — verified' : '');
+    if (step.name === nextStep) item.setAttribute('aria-current', 'step');
+    return item;
+  }));
+  el('launch').hidden = !nextStep || !data.acceptedAt;
+  if (nextStep) el('launch').textContent = 'Start BioSig-ID · ' + nextStep;
+  el('lessonLink').hidden = !data.lessons;
+  if (data.lessons) el('lessons').href = data.lessons;
+}
+
+async function perform(action, extra = {}) {
+  if (busy) return;
+  busy = true;
+  el('launch').disabled = true;
+  el('consent').querySelector('button').disabled = true;
+  el('retry').hidden = true;
+  try {
+    const response = await fetch('/api/student/nmls/demo', { method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) });
+    if (response.status === 401) {
+      el('account').hidden = false;
+      el('rules').hidden = false;
+      el('checkpoints').hidden = true;
+      el('consent').hidden = true;
+      el('status').textContent = '';
+      return;
+    }
+    const data = await response.json();
+    if (!response.ok) throw new Error(messages[data.error] || 'Your course could not be opened. Please try again.');
+    if (data.redirect) { location.assign(data.redirect); return; }
+    show(data);
+  } catch (error) {
+    el('status').textContent = error.message || 'Please check your connection and try again.';
+    el('retry').hidden = false;
+  } finally {
+    busy = false;
+    el('launch').disabled = false;
+    el('consent').querySelector('button').disabled = false;
+  }
+}
+el('consent').addEventListener('submit', event => {
+  event.preventDefault();
+  if (el('agree').checked) perform('accept', { agreed: true, version: '4' });
+});
+el('launch').addEventListener('click', () => perform('launch', { step: nextStep }));
+el('retry').addEventListener('click', () => perform('status'));
+window.addEventListener('pageshow', () => perform('status'));

@@ -154,3 +154,8 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   return { workspace, pending: () => [...queue] };
 }
 if (typeof document !== 'undefined' && typeof window !== 'undefined') mountCourse();
+
+const demonstrationReturn = document.getElementById('returnToBioSigDemo');
+if (demonstrationReturn && new URLSearchParams(location.search).get('from') === 'biosig-demo') {
+  demonstrationReturn.hidden = false;
+}
