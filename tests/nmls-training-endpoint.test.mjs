@@ -22,6 +22,7 @@ test('free-training HTTP keeps actual student authentication and strict private 
     const target = new URL(url); assert.equal(target.origin, 'https://training-db.invalid'); calls.push(target.pathname);
     if (target.pathname === '/auth/v1/user') return options.headers.authorization === 'Bearer expired' ? json({}, 401) : json(user);
     if (target.pathname === '/auth/v1/token') return json({ access_token: 'fresh-access', refresh_token: 'fresh-refresh', expires_in: 3600, user });
+    if (target.pathname === '/rest/v1/rpc/nmls_apply_entry_receipt') return Response.json(true);
     if (target.pathname === '/rest/v1/students') { assert.equal(JSON.parse(options.body).id, actor); return new Response(null, { status: 204 }); }
     if (target.pathname === '/rest/v1/rpc/nmls_training_context') {
       const params=JSON.parse(options.body);
@@ -40,7 +41,7 @@ test('free-training HTTP keeps actual student authentication and strict private 
     assert.equal(response.status, 200); assert.equal(body.phase, 'not_started'); assert.equal(body.mode, 'free_training');
     assert.equal(body.course.id, 'nmls-ce-2026-comprehensive-8'); assert.equal(body.progress.modules.flatMap(m => m.units).length, 45);
     assert.equal(body.creditIssuanceAllowed, false); assert.equal(body.nmlsCreditEligible, false); assert.equal(body.courseCompletionIssued, false);
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_training_context']);
+    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
     assert.doesNotMatch(JSON.stringify(body), /correctChoice|definitionDigest|contentDigest|sourceRefs|optionOrder|"answers"|"runtime"|synthetic-service/);
     assert.deepEqual(body.progress.lessons, []); assert.equal(body.assessment, null);
     assert.equal(response.headers.get('cache-control'), 'no-store, private'); assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
@@ -73,7 +74,7 @@ test('free-training HTTP keeps actual student authentication and strict private 
         if(operation==='submit_assessment'){command.assessmentId=randomUUID();command.answers=Object.fromEntries(definition.items.slice(0,25).map(q=>[q.id,'A']));}
         const denied=await handler(request({operation,command}));assert.equal(denied.status,403);
         assert.deepEqual(await denied.json(),{error:'nmls_training_read_only'});
-        assert.deepEqual(calls,['/auth/v1/user','/rest/v1/students','/rest/v1/rpc/nmls_training_context']);
+        assert.deepEqual(calls,['/auth/v1/user','/rest/v1/students','/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
       }
     } finally {snapshot.reviewRole=null;}
   });

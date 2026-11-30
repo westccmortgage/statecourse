@@ -110,6 +110,10 @@ function creditReviewCard(enrollment) {
 }
 
 function card(enrollment) {
+  if (enrollment.nmls_instructions_required) {
+    const href = sameOriginPath(enrollment.resume_path);
+    return `<article class="course-card"><div class="course-main"><h3>${safeText(enrollment.course_name, 'Mortgage / NMLS')}</h3><p>Read the NMLS Rules of Conduct and BioSig-ID instructions to open this course.</p></div><div class="course-actions"><a class="resume-course" href="${escapeHtml(href)}">Read course instructions →</a></div></article>`;
+  }
   if (enrollment.credit_review) return creditReviewCard(enrollment);
   const training=enrollment.enrollment_origin==='training';
   const mortgageTraining=training&&enrollment.course_id==='nmls-ce-2026-comprehensive-8';
@@ -140,7 +144,7 @@ function card(enrollment) {
 function render(data) {
   const enrollments = data.enrollments || [];
   document.getElementById('mortgageCourseEntry').hidden = enrollments.some(item => item.credit_review && item.access_status === 'active');
-  const active = enrollments.filter((item) => item.enrollment_status === "active" || item.enrollment_status === "qa_non_credit");
+  const active = enrollments.filter((item) => item.nmls_instructions_required || item.enrollment_status === "active" || item.enrollment_status === "qa_non_credit");
   const completed = enrollments.filter((item) => item.course_id==='nmls-ce-2026-comprehensive-8'&&item.enrollment_origin==='training'?item.training_completed===true&&item.credit_review?.version!=='open':item.completed_at || item.regulatory_credit_status === "earned");
   const completedIds = new Set(completed.map((item) => item.enrollment_id));
   const current = active.filter((item) => !completedIds.has(item.enrollment_id));
@@ -261,7 +265,7 @@ document.addEventListener("click",async(event) => {
       if(!res.ok)throw new Error(body.error||'training_unavailable');
       const path=sameOriginPath(body.href);if(!path)throw new Error('training_unavailable');
       location.assign(path);
-    }catch(error){status.textContent=error.message==='training_access_revoked'||error.message==='existing_training_access_inactive'?'This enrollment is inactive. Contact StateCourse to review your access.':'The training course could not be opened. Reload and try again.';trainingButton.disabled=false;}
+    }catch(error){if(error.message==='nmls_instructions_required'){location.assign('/student/nmls-instructions/?next=%2Fstudent%2Fnmls-course%2F');return;}status.textContent=error.message==='training_access_revoked'||error.message==='existing_training_access_inactive'?'This enrollment is inactive. Contact StateCourse to review your access.':'The training course could not be opened. Reload and try again.';trainingButton.disabled=false;}
     return;
   }
   const link = event.target.closest(".resume-course");

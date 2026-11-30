@@ -1,3 +1,4 @@
+import { afterIntake, accountAcknowledged } from './_lib/nmls-intake.mjs';
 import { requireStudentSession, sessionCookies } from './_lib/student-session.mjs';
 import { requireSameOrigin } from './_lib/http.mjs';
 import { rpc } from './_lib/db.mjs';
@@ -34,9 +35,11 @@ export default async function handler(request: Request): Promise<Response> {
     catch { return reply(400, { error: 'invalid_json' }); }
     const authenticated = await requireStudentSession(event);
     if (authenticated.refreshedSession) for (const cookie of sessionCookies(authenticated.refreshedSession)) headers.append('set-cookie', cookie);
-    const result = await executeNmlsReview(input, authenticated.student.id, { rpc, courseFor: getNmlsReviewCourse });
+    const authorized = afterIntake(() => accountAcknowledged(authenticated.student.id), rpc);
+    const result = await executeNmlsReview(input, authenticated.student.id, { rpc:authorized, courseFor: getNmlsReviewCourse });
     return reply(result.status, result.body);
   } catch (error) {
+    if ((error as Error)?.message === 'nmls_instructions_required') return reply(428, {error:'nmls_instructions_required'});
     const result = nmlsReviewPublicError(error);
     return reply(result.status, result.body);
   }

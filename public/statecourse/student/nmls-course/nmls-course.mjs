@@ -189,12 +189,16 @@ export async function openAssignedCourse({ doc = document, location = window.loc
   try {
     const response = await fetcher('/api/student/nmls/course', { method: 'POST', credentials: 'same-origin',
       cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'entry' }) });
+    if (response.status === 428) {
+      location.replace('/student/nmls-instructions/?next=%2Fstudent%2Fnmls-course%2F');
+      return;
+    }
     if (response.status === 401) {
       location.replace('/student/sign-in/?return_to=%2Fstudent%2Fnmls-course%2F');
       return;
     }
     const { href } = await response.json();
-    if (!response.ok || !(href === '/student/' || href === '/student/nmls-demo/' ||
+    if (!response.ok || !(href === '/student/' ||
         /^\/student\/nmls-(course|training)\/\?enrollment_id=[a-f0-9-]{36}$/i.test(href))) throw Error();
     location.replace(href);
   } catch {

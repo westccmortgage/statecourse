@@ -31,6 +31,8 @@ async function fixture(run,options={}) {
     globalThis.fetch=async(input,init={})=>{
       const url=new URL(input),name=url.pathname.replace('/rest/v1/',''),body=init.body?JSON.parse(init.body):null;
       calls.push({name,method:init.method||'GET',body});
+      if(name==='nmls_entry_receipts')return json([{acknowledged_at:'2026-11-30'}]);
+      if(name==='rpc/nmls_apply_entry_receipt')return json(true);
       if(name==='offering_public_status')return json(options.governance||[governance]);
       if(name==='rpc/nmls_training_definition')return options.unavailable?json({message:'missing runtime SECRET'},404):json(options.definition===undefined?definition:options.definition);
       if(name==='rpc/nmls_training_enroll')return options.revoked?json({message:'nmls_training_access_denied'},403):json(options.result||{enrollment,existing:true});

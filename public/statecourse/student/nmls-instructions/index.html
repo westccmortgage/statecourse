@@ -1,31 +1,19 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow"><title>Mortgage CE course demonstration | StateCourse</title>
+  <meta name="robots" content="noindex,nofollow"><title>NMLS rules and BioSig-ID instructions | StateCourse</title>
   <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/national.css">
-  <link rel="stylesheet" href="/course-entry.css"><link rel="stylesheet" href="demo.css?v=20261130-support2">
-</head>
-<body>
-<header class="entry-header"><a class="national-brand" href="/">StateCourse</a><nav aria-label="Account"><a href="/student/">My Courses</a></nav></header>
-<main class="entry-shell demo">
-  <h1>Mortgage CE</h1>
-  <p class="demo-note" id="demoNote" hidden>Course demonstration · No CE credit</p>
-  <p id="status" role="status" aria-live="polite">Opening your course…</p>
-  <p id="courseContact" hidden><a href="mailto:support@statecourse.com">Email StateCourse support</a></p>
-      <p id="identityHelp" hidden>For BioSig-ID enrollment, password resets or identity verification, use the <a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/stateresourcecenter/SitePages/BioSig-ID-Help.aspx" target="_blank" rel="noopener">NMLS BioSig-ID Help Desk</a>.</p>
-  <section id="checkpoints" hidden aria-labelledby="checksTitle">
-    <h2 id="checksTitle">Identity verification</h2>
-    <button class="cta-button" type="button" id="launch" hidden>Start BioSig-ID</button>
-    <p id="lessonLink" hidden><a id="lessons" href="/student/">Open the course lessons →</a></p>
-    <details class="checkpoint-history"><summary><span id="count">View all eight checkpoints</span></summary><ol id="steps"></ol></details>
-  </section>
-  <section id="rules" aria-labelledby="rulesTitle" hidden>
-    <details id="ruleReader" open>
-      <summary><h2 id="rulesTitle">NMLS Rules of Conduct</h2></summary>
-      <p>Read the full Rules of Conduct for Students, version 4, before your first identity check.</p>
+  <link rel="stylesheet" href="/course-entry.css"><link rel="stylesheet" href="./instructions.css">
+</head><body>
+<header class="entry-header"><a class="national-brand" href="/">StateCourse</a></header>
+<main class="entry-shell intake">
+  <h1>Before you begin your NMLS course</h1>
+  <p>Read both documents and confirm each one to continue. You will set up or validate your BioSig-ID inside your course.</p>
+  <p id="courseScope" hidden></p>
+  <form id="consent">
+    <section aria-labelledby="rulesTitle">
+      <h2 id="rulesTitle">NMLS Rules of Conduct</h2>
       <p><a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf" target="_blank" rel="noopener">Open the official NMLS rules (PDF)</a></p>
-      <!-- NMLS ROCS V4. Text in source order from the four-page official PDF. -->
       <article id="rocsDocument" class="rocs-document" aria-labelledby="rocsDocumentTitle" tabindex="0">
         <div class="rocs-page" role="group" aria-label="Page 1 of 4">
           <h3 id="rocsDocumentTitle">Rules of Conduct for NMLS Approved Pre-Licensure (PE) and Continuing Education (CE) Courses</h3>
@@ -131,10 +119,10 @@
           <p class="rocs-edition">ROC for NMLS Approved PE and CE Courses V4. Updated 03/20/2024.</p>
         </div>
       </article>
-    </details>
-    <label id="rulesAcknowledgment"><input id="agree" form="consent" type="checkbox" required> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label>
-    <details id="guideReader" open>
-      <summary><h2 id="biosigGuideTitle">BioSig-ID first-time enrollment instructions</h2></summary>
+      <label><input type="checkbox" id="agree" value="4" required> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label>
+    </section>
+    <section aria-labelledby="biosigGuideTitle">
+      <h2 id="biosigGuideTitle">BioSig-ID first-time enrollment instructions</h2>
       <article id="biosigGuide" aria-labelledby="biosigGuideTitle">
         <p>NMLS uses identity checks to protect the integrity of mortgage education under the SAFE Act. You enroll in BioSig-ID and complete each identity check from inside this course. The first check comes after you accept the NMLS Rules of Conduct, immediately before you begin your coursework.</p>
         <p><a href="https://nmlsportal.csbs.org/csm?id=kb_article_view&amp;sysparm_article=KB0015802" target="_blank" rel="noopener">NMLS policy on BioSig-ID student identity checks</a></p>
@@ -146,14 +134,10 @@
         </ol>
         <p>For all BioSig-ID questions, including enrollment, password resets and problems verifying your identity, use the <a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/stateresourcecenter/SitePages/BioSig-ID-Help.aspx" target="_blank" rel="noopener">NMLS BioSig-ID Help Desk</a>. NMLS handles all student support requests through this online desk. The BioSig-ID vendor cannot provide support directly to NMLS students.</p>
       </article>
-    </details>
-    <form id="consent" hidden>
-      <label id="guideStep"><input id="guideAgree" type="checkbox" value="2026-11-30" required> I have read the BioSig-ID first-time enrollment instructions.</label>
-      <button type="submit" class="cta-button" disabled>Accept and start BioSig-ID</button>
-    </form>
-  </section>
-  <button id="retry" hidden type="button">Check course status again</button>
-</main>
-<script type="module" src="demo.mjs?v=20261130-support2"></script>
-</body>
-</html>
+      <label><input type="checkbox" id="guideAgree" value="2026-11-30" required> I have read the BioSig-ID first-time enrollment instructions.</label>
+    </section>
+    <button id="continue" class="cta-button" type="submit" disabled>Continue</button>
+    <p id="intakeStatus" role="status" aria-live="polite"></p>
+    <noscript>Enable JavaScript to record both acknowledgments and continue.</noscript>
+  </form>
+</main><script type="module" src="./intake.mjs"></script></body></html>

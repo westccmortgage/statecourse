@@ -326,13 +326,3 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined' && !documen
     }
   } });
 }
-
-if (typeof document !== 'undefined') {
-  const back = document.getElementById('returnToBioSigDemo');
-  if (back && new URLSearchParams(location.search).get('from') === 'biosig-demo') {
-    fetch('/api/student/session', { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
-      .then(session => { back.hidden = session?.mortgageDemo !== true; })
-      .catch(() => { back.hidden = true; });
-  }
-}

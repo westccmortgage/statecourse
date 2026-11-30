@@ -17,7 +17,8 @@
     if (element) element.textContent = text;
   };
   // The OAuth callback has a fixed URL. Keep this course choice in this tab only.
-  const demoReturnKey = 'statecourse.oauth.mortgageDemo';
+  const returnKey = 'statecourse.oauth.returnTo';
+  const safeReturn = value => typeof value === 'string' && /^\/(student\/|enroll\/|free-practice\/)/.test(value) && !/[\\\s#]/.test(value) ? value : '/student/';
   document.addEventListener("DOMContentLoaded", async () => {
     if (error) show("The sign-in or email link was cancelled or has expired. Please try again.");
     if (code) {
@@ -25,13 +26,13 @@
       try {
         const res = await fetch("/api/student/account", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "google_finish", code }) });
         if (!res.ok) throw new Error();
-        let resumeDemo = false;
+        let destination = '/student/';
         try {
-          resumeDemo = sessionStorage.getItem(demoReturnKey) === '1';
-          sessionStorage.removeItem(demoReturnKey);
+          destination = safeReturn(sessionStorage.getItem(returnKey));
+          sessionStorage.removeItem(returnKey);
         } catch {}
         location.replace(location.pathname.startsWith("/admin/") ? "/admin/console/" :
-          resumeDemo ? "/student/nmls-course/" : "/student/");
+          destination);
         return;
       } catch { show("Google sign-in could not be completed. Start again using Continue with Google."); }
     }
@@ -49,23 +50,17 @@
     button.addEventListener("click", async () => {
       button.disabled = true; show("Connecting to Google…");
       try {
-        const res = await fetch("/api/student/account", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "google_start", destination: location.pathname.startsWith("/admin/") ? "admin" : "student" }) });
+        const res = await fetch("/api/student/account", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "google_start", returnTo: query.get("return_to") || location.pathname + location.search, destination: location.pathname.startsWith("/admin/") ? "admin" : "student" }) });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 428) { location.replace('/student/nmls-instructions/?next=' + encodeURIComponent(location.pathname + location.search)); return; }
         if (!res.ok) {
           if (data.error === "google_not_configured") button.hidden = true;
           show(data.error === "google_not_configured" ? "Google sign-in is not available yet. Please use email and password." : "Could not start Google sign-in. Please try again shortly.");
           return;
         }
         try {
-          sessionStorage.removeItem(demoReturnKey);
-          const selection = query.get('return_to');
-          if (selection === '/student/nmls-demo/' || selection === '/student/nmls-course/' || selection?.startsWith('/student/start/?')) {
-            const path = new URL(selection, location.origin);
-            if (selection === '/student/nmls-demo/' || selection === '/student/nmls-course/' ||
-                (path.searchParams.get('vertical') === 'mortgage' && path.searchParams.get('goal') === 'renew')) {
-              sessionStorage.setItem(demoReturnKey, '1');
-            }
-          }
+          const selection = query.get('return_to') || (query.has('course') ? '/enroll/?course=' + encodeURIComponent(query.get('course')) : '/student/');
+          sessionStorage.setItem(returnKey, safeReturn(selection));
         } catch {}
         location.assign(data.url);
       } catch { show("Could not connect. Check your connection and try again."); }

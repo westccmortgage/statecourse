@@ -372,5 +372,18 @@
 
 [[redirects]]
   from = "/mortgage/2027-ce/"
-  to = "/student/nmls-demo/"
+  to = "/student/nmls-course/"
   status = 302
+
+
+[[redirects]]
+  from = "/student/nmls-demo/*"
+  to = "/student/nmls-course/"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/student/nmls-demo"
+  to = "/student/nmls-course/"
+  status = 302
+  force = true

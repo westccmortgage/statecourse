@@ -140,6 +140,7 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
   globalThis.fetch = async url => {
     const target = new URL(url); assert.equal(target.origin, 'https://course-db.invalid', 'no host other than the database is contacted'); calls.push(target.pathname);
     if (target.pathname === '/auth/v1/user') return json(user);
+    if (target.pathname === '/rest/v1/rpc/nmls_apply_entry_receipt') return Response.json(true);
     if (target.pathname === '/rest/v1/students') return new Response(null, { status: 204 });
     if (target.pathname === '/rest/v1/rpc/nmls_training_context') return json(snapshot);
     if (target.pathname === '/rest/v1/console_video_delivery') return json([]);
@@ -152,7 +153,7 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
   await t.test('ordinary free-training enrollment: refused before anything else is read or written', async () => {
     calls = []; const response = await handler(request());
     assert.equal(response.status, 403); assert.deepEqual(await response.json(), { error: 'nmls_course_review_access_required' });
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_training_context']);
+    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
   });
   await t.test('a write from an ordinary enrollment is refused the same way, and never committed', async () => {
     calls = []; const response = await handler(request({ operation: 'teaching', command: { enrollmentId, eventId: randomUUID(), expectedRevision: 0, action: { kind: 'resume', sessionId: null } } }));
@@ -175,7 +176,7 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
     process.env.NMLS_CREDIT_CHECKPOINTS = 'placeholder'; calls = [];
     const body = await (await handler(request())).json();
     assert.equal(body.creditReview.checkpoints.mode, 'placeholder'); assert.equal(body.creditReview.checkpoints.connected, false);
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_training_context']);
+    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
     delete process.env.NMLS_CREDIT_CHECKPOINTS;
   });
   await t.test('Open reviewers can browse every lesson when BioSig is on without a conduct or identity gate', async () => {
@@ -184,6 +185,6 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
     assert.equal(response.status, 200); assert.equal(body.readOnly, true);
     assert.equal(body.review.modules.flatMap(m => m.lessons).length, 45);
     assert.equal(body.creditReview.checkpoints.identity, null);
-    assert.deepEqual(calls.filter(path => path !== '/rest/v1/console_video_delivery'), ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_training_context']);
+    assert.deepEqual(calls.filter(path => path !== '/rest/v1/console_video_delivery'), ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
   });
 });

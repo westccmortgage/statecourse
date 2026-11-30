@@ -1,5 +1,6 @@
 import { dbRequest } from "./db.mjs";
 import { entryFromReturnPath,entryPath } from '../../../public/statecourse/course-entry-context.mjs';
+import { nmlsContext } from '../../../public/statecourse/student/nmls-instructions/paths.mjs';
 import { saveCourseInterest } from './course-interest.mjs';
 
 const ACCESS_COOKIE = "__Host-sc_access";
@@ -90,8 +91,7 @@ export async function registerStudent(input = {}) {
     throw Object.assign(new Error("invalid_registration"), { statusCode: 400 });
   }
   const origin = String(process.env.STATECOURSE_BASE_URL || "").replace(/\/$/,"");
-  const continuation = ['/student/nmls-demo/', '/student/nmls-course/'].includes(input.returnTo) ? '/student/nmls-course/' :
-    learningPath ? entryPath(learningPath) : practiceReturn;
+  const continuation = nmlsContext(input.returnTo)?.target || (learningPath ? entryPath(learningPath) : practiceReturn);
   const confirmationPath='/student/sign-in/'+(continuation?'?return_to='+encodeURIComponent(continuation):'');
   const redirect = origin.startsWith("https://") ? `?redirect_to=${encodeURIComponent(origin+confirmationPath)}` : "";
   const result = await authRequest(`signup${redirect}`, {

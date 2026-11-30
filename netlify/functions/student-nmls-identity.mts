@@ -1,12 +1,11 @@
+import { courseAcknowledged } from './_lib/nmls-intake.mjs';
 import { requireStudentSession, sessionCookies } from './_lib/student-session.mjs';
 import { requireSameOrigin } from './_lib/http.mjs';
 import { dbRequest, rpc } from './_lib/db.mjs';
 import { reviewerOnlyRpc } from './_lib/nmls-credit-review.mjs';
-import { checkpointD3, createChallengeStore, dueCheckpoint, hasVerifiedBegin } from './_lib/biosig/checkpoints.mjs';
+import { checkpointD3, createChallengeStore, dueCheckpoint } from './_lib/biosig/checkpoints.mjs';
 import { buildNmlsArgumentString, readBiosigCourse, requestBiosigRedirect, vendorRefusalCode } from './_lib/biosig/sso.mjs';
 import { resolveBiosigUid } from './_lib/biosig/identifier.mjs';
-import { courseConductAccepted, recordCourseConduct } from './_lib/biosig/course-conduct.mjs';
-import { GUIDE_VERSION, instructionsAcknowledged, acknowledgeInstructions } from './_lib/biosig/enrollment-instructions.mjs';
 import { biosigConfig } from '../../config/nmls/biosig.mjs';
 import { NMLS_CREDIT_CHECKPOINTS, nmlsCheckpointMode } from '../../config/nmls/credit-review.mjs';
 
@@ -44,14 +43,9 @@ export default async function handler(request: Request): Promise<Response> {
     const context = await reviewerOnlyRpc(rpc)('nmls_training_context', { p_student_id: studentId, p_enrollment_id: enrollmentId, p_event_id: null });
     if (context.reviewRole !== 'student_reviewer' || context.enrollmentId !== enrollmentId) return reply(403, { error: 'nmls_course_review_access_required' });
 
-    const rulesRequired = !await courseConductAccepted(enrollmentId);
-    if (rulesRequired && input.agreedToRocsVersion !== '4') return reply(409, { error: 'nmls_rocs_required' });
+    if (!await courseAcknowledged(studentId, enrollmentId)) return reply(428, {error:'nmls_instructions_required'});
     const store = createChallengeStore();
     const { rows, passed } = await store.history(enrollmentId);
-    const instructionsRequired = !hasVerifiedBegin(rows) && !await instructionsAcknowledged(enrollmentId);
-    if (instructionsRequired && input.instructionsReadVersion !== GUIDE_VERSION) return reply(409, { error: 'biosig_instructions_required' });
-    if (rulesRequired) await recordCourseConduct(enrollmentId);
-    if (instructionsRequired) await acknowledgeInstructions(enrollmentId);
     const due = dueCheckpoint(context.runtime, passed), step = NMLS_CREDIT_CHECKPOINTS.find(item => item.id === due)!;
     if (store.usable(rows, due)) return reply(200, { ready: true, checkpoint: { id: due, d3: step.d3, label: step.label } });
 

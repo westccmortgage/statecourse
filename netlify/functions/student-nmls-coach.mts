@@ -1,3 +1,4 @@
+import { courseAcknowledged } from './_lib/nmls-intake.mjs';
 import {requireStudentSession,sessionCookies} from './_lib/student-session.mjs';
 import {requireSameOrigin} from './_lib/http.mjs';
 import {rpc} from './_lib/db.mjs';
@@ -20,6 +21,7 @@ export default async function handler(request:Request):Promise<Response>{
   const allowed=['requestId','enrollmentId','unitId','sessionId','message','consent','consentProvider'];
   if(!input||Array.isArray(input)||Object.keys(input).some(k=>!allowed.includes(k)))return reply(400,{error:'invalid_request'});
   const auth=await requireStudentSession(event);if(auth.refreshedSession)for(const cookie of sessionCookies(auth.refreshedSession))headers.append('set-cookie',cookie);
+  if (!await courseAcknowledged(auth.student.id, input.enrollmentId)) return reply(428,{error:'nmls_instructions_required'});
   const access=await authorizeNmlsCoach(input,auth.student.id,{rpc});
   const lesson=library.lessons.find(l=>l.access==='authenticated_training'&&l.courseId===access.courseId&&l.lessonId===access.unitId&&l.version===access.courseVersion&&l.courseDigest===access.courseDigest);
   if(!lesson)return reply(409,{error:'course_context_changed'});

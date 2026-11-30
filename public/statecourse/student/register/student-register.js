@@ -20,9 +20,11 @@ function safeReturnPath(value, fallback = "/student/") {
 
 function deriveReturnPath() {
   const requestedPath = params.get("return_to");
+  if (requestedPath === '/student/nmls-demo/') return '/student/nmls-course/';
   if (requestedPath) return safeReturnPath(requestedPath);
   const requestedCourse = String(params.get("course") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 100);
   if (requestedCourse) return `/enroll/?course=${encodeURIComponent(requestedCourse)}`;
+  if (params.get('vertical') === 'mortgage') return '/student/nmls-course/';
   const stateRoutes = {
     AZ: "arizona", CA: "california", CO: "colorado", ME: "maine", MO: "missouri",
     NC: "north-carolina", OK: "oklahoma", PA: "pennsylvania", VA: "virginia",
@@ -160,6 +162,7 @@ form.addEventListener("submit", async (event) => {
       })
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 428) { location.replace('/student/nmls-instructions/?next=' + encodeURIComponent(location.pathname + location.search)); return; }
     if (!response.ok) throw Object.assign(new Error(data.error || "registration_failed"),{status:response.status});
     fields.password.value = "";
     fields.passwordConfirm.value = "";

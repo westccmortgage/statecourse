@@ -1,3 +1,4 @@
+import { afterIntake, accountAcknowledged } from './_lib/nmls-intake.mjs';
 import { requireStudentSession, sessionCookies } from './_lib/student-session.mjs';
 import { requireSameOrigin } from './_lib/http.mjs';
 import { rpc } from './_lib/db.mjs';
@@ -60,10 +61,12 @@ export default async function handler(request: Request): Promise<Response> {
     if (auth.refreshedSession) {
       for (const cookie of sessionCookies(auth.refreshedSession)) headers.append('set-cookie', cookie);
     }
-    const result = await executeNmlsLearningReview(input, auth.student.id, { rpc });
+    const authorized = afterIntake(() => accountAcknowledged(auth.student.id), rpc);
+    const result = await executeNmlsLearningReview(input, auth.student.id, { rpc:authorized });
     // No additional network work after the adapter's final lease/deadline check.
     return reply(result.status, result.body);
   } catch (error) {
+    if ((error as Error)?.message === 'nmls_instructions_required') return reply(428, {error:'nmls_instructions_required'});
     const result = nmlsLearningPublicError(error);
     return reply(result.status, result.body);
   }

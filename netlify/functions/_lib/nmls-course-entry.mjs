@@ -2,15 +2,9 @@ import { NMLS_TRAINING_COURSE as course } from '../../../config/nmls-course-iden
 import { NMLS_CREDIT_REVIEW as review } from '../../../config/nmls/credit-review.mjs';
 import { dbRequest, rpc } from './db.mjs';
 
-const demoEmails = new Set(['eight_test_1@statecourse.com', 'eight_test_2@statecourse.com']);
-
-export const isMortgageDemoEmail = email => typeof email === 'string' && demoEmails.has(email.trim().toLowerCase());
-export const isMortgageDemoUser = user => Boolean(user?.email_confirmed_at) && isMortgageDemoEmail(user.email);
-
 // The identity comes from Supabase Auth. The browser cannot select a reviewer role,
 // enrollment or accelerated course by supplying an email or a return URL.
 export async function mortgageCourseDestination(user, { request = dbRequest, enroll = rpc } = {}) {
-  if (isMortgageDemoUser(user)) return '/student/nmls-demo/';
   const scope = 'student_id=eq.' + encodeURIComponent(user.id) + '&course_id=eq.' + course.id +
     '&course_version=eq.' + course.version + '&enrollment_origin=eq.training';
   const assigned = await request('enrollments?' + scope +

@@ -163,10 +163,10 @@ test('signup shows the BioSig course sequence only for Mortgage Renewal, without
   assert.equal(document.querySelectorAll('input[name="nmlsId"],input[name="biosig"]').length,0);
  }
 });
-test('generic signup goes to My Courses and direct demonstration signup keeps its return address',()=>{
+test('generic signup goes to My Courses and a former demonstration link opens the ordinary course',()=>{
  const script=readFileSync(new URL('../public/statecourse/student/register/student-register.js',import.meta.url),'utf8');
  const html=readFileSync(new URL('../public/statecourse/student/register/index.html',import.meta.url),'utf8');
- for(const [search,expected] of [['','/student/'],['?return_to=%2Fstudent%2Fnmls-demo%2F','/student/nmls-demo/']]){
+ for(const [search,expected] of [['','/student/'],['?return_to=%2Fstudent%2Fnmls-demo%2F','/student/nmls-course/']]){
   const {document}=parseHTML(html);
   const form=document.getElementById('studentRegister');
   Object.defineProperty(form,'elements',{value:Object.fromEntries([...form.querySelectorAll('input[name]')].map(el=>[el.name,el]))});

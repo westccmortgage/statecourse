@@ -8,9 +8,12 @@ const emailError = document.querySelector("#emailError");
 const passwordError = document.querySelector("#passwordError");
 
 function returnPath() {
-  const value = new URLSearchParams(location.search).get("return_to") || "/student/";
+  const query = new URLSearchParams(location.search);
+  const value = query.get("return_to") || (query.has('course') ? '/enroll/?course=' + encodeURIComponent(query.get('course')) :
+    query.get('vertical') === 'mortgage' ? '/student/nmls-course/' : '/student/');
   const safePath = value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") ? value : "/student/";
   const protectedContinuations = ["/student/", "/student-course.html", "/enroll/", "/free-practice/"];
+  if (safePath === '/student/nmls-demo/') return '/student/nmls-course/';
   return protectedContinuations.some((prefix) => safePath.startsWith(prefix)) ? safePath : "/student/";
 }
 
@@ -60,17 +63,10 @@ document.querySelector(".password-toggle").addEventListener("click", (event) => 
   password.focus();
 });
 
-async function signedInDestination(response) {
-  const destination = returnPath();
-  if (destination !== '/student/') return destination;
-  const data = await response.json().catch(() => ({}));
-  return data.mortgageDemo === true ? '/student/nmls-demo/' : destination;
-}
-
 async function existingSession() {
   if (document.documentElement.dataset.authCallback === "true") return;
   const response = await fetch("/api/student/session", { credentials: "same-origin" }).catch(() => null);
-  if (response?.ok) location.replace(await signedInDestination(response));
+  if (response?.ok) location.replace(returnPath());
 }
 
 form.addEventListener("submit", async (event) => {
@@ -92,9 +88,10 @@ form.addEventListener("submit", async (event) => {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: email.value.trim(), password: password.value })
+      body: JSON.stringify({ email: email.value.trim(), password: password.value, returnTo: returnPath() })
     });
     if (!response.ok) {
+      if (response.status === 428) { location.replace('/student/nmls-instructions/?next=' + encodeURIComponent(location.pathname + location.search)); return; }
       const result = await response.json().catch(() => ({}));
       let text = "Sign-in is temporarily unavailable. Please try again shortly.";
       if (response.status === 401 || (response.status === 400 && result.error === "invalid_sign_in")) {
@@ -109,7 +106,7 @@ form.addEventListener("submit", async (event) => {
       throw Object.assign(new Error("sign_in_failed"), { userMessage: text });
     }
     password.value = "";
-    location.replace(await signedInDestination(response));
+    location.replace(returnPath());
   } catch (error) {
     message.textContent = error.userMessage || "We could not connect to sign-in. Check your connection and try again.";
     message.classList.add("error");

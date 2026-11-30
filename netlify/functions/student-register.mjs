@@ -2,15 +2,22 @@ import {withLambda} from '@netlify/aws-lambda-compat';
 import { parseJson, requireSameOrigin } from "./_lib/http.mjs";
 import { registerStudent, sessionCookies, sessionResponse } from "./_lib/student-session.mjs";
 
+import { nmlsContext } from "../../public/statecourse/student/nmls-instructions/paths.mjs";
+import { reserveRegistration, claimIntake, intakeCookie } from "./_lib/nmls-intake.mjs";
+
 const handler = async (event) => {
   try {
     if (event.httpMethod !== "POST") throw Object.assign(new Error("method_not_allowed"),{ statusCode:405 });
     requireSameOrigin(event);
-    const result = await registerStudent(parseJson(event));
+    const input = parseJson(event);
+    await reserveRegistration(event, input);
+    const result = await registerStudent(input);
+    const cookies = result.session ? sessionCookies(result.session) : [];
+    if (result.session && (nmlsContext(input.returnTo) || /^nmls-/.test(input.courseId)) && await claimIntake(event, result.student.id, result.student.email)) cookies.push(intakeCookie());
     return sessionResponse(
       201,
       { student:result.student, confirmationRequired:result.confirmationRequired },
-      result.session ? sessionCookies(result.session) : []
+      cookies
     );
   } catch (error) {
     const status = Number(error?.statusCode) || 500;

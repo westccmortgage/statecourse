@@ -28,6 +28,7 @@ test('NMLS endpoint reuses actual session contract and runs as a packaged functi
     const target = new URL(url); assert.equal(target.origin, 'https://nmls-test.invalid'); calls.push(target.pathname);
     if (target.pathname === '/auth/v1/user') return options.headers.authorization === 'Bearer expired' ? json({}, 401) : json(user);
     if (target.pathname === '/auth/v1/token') return json({ access_token: 'fresh-access', refresh_token: 'fresh-refresh', expires_in: 3600, user });
+    if (target.pathname === '/rest/v1/nmls_entry_receipts') return Response.json([{acknowledged_at:'2026-11-30'}]);
     if (target.pathname === '/rest/v1/students') {
       assert.equal(JSON.parse(options.body).id, actor); return new Response(null, { status: 204 });
     }
@@ -51,7 +52,7 @@ test('NMLS endpoint reuses actual session contract and runs as a packaged functi
   await t.test('verified student identity reaches RPC; no approval or enrollment created', async () => {
     calls = []; const response = await handler(request()); const data = await response.json();
     assert.equal(response.status, 200); assert.equal(data.attemptId, attemptId); assert.equal(data.progress.creditIssuanceAllowed, false);
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_review_start']);
+    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/nmls_entry_receipts', '/rest/v1/rpc/nmls_review_start']);
     assert.equal(response.headers.get('cache-control'), 'no-store, private');
     assert.ok(!JSON.stringify(data).includes('correctChoice'));
   });
@@ -69,7 +70,7 @@ test('NMLS endpoint reuses actual session contract and runs as a packaged functi
     assert.equal(response.status, 200); assert.equal(data.reviews.length, 1);
     assert.equal(data.reviews[0].grantId, grantId); assert.equal(data.reviews[0].available, true);
     assert.equal(data.reviews[0].creditIssuanceAllowed, false);
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_review_list']);
+    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/nmls_entry_receipts', '/rest/v1/rpc/nmls_review_list']);
     assert.ok(!JSON.stringify(data).includes('private operator note')); assert.equal('sessionId' in data.reviews[0], false);
     calls = [];
     assert.equal((await handler(request({ kind: 'list', studentId: randomUUID() }))).status, 400);

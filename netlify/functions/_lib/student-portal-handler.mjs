@@ -1,3 +1,5 @@
+import { courseAcknowledged } from './nmls-intake.mjs';
+import { intakePath } from '../../../public/statecourse/student/nmls-instructions/paths.mjs';
 import { dbRequest } from "./db.mjs";
 import { parseJson, requireSameOrigin } from "./http.mjs";
 import { requireStudentSession, sessionCookies, sessionResponse, updateStudentProfile } from "./student-session.mjs";
@@ -6,7 +8,7 @@ import { withNmlsTrainingSummary } from './nmls-training-portal.mjs';
 import { saveStudentNmlsId } from './student-nmls-identity.mjs';
 import { nmlsIdProfileState } from '../../../config/nmls/student-identifier.mjs';
 import { splitPortalEnrollments } from './portal-sections.mjs';
-import { asCreditReviewCourse } from './nmls-credit-review.mjs';
+import { asCreditReviewCourse, isNmlsCreditReviewEnrollment } from './nmls-credit-review.mjs';
 
 const EVENT_TYPES = new Set(["portal_opened","course_resume_clicked","certificate_viewed","receipt_viewed","profile_viewed"]);
 
@@ -34,14 +36,25 @@ export const handleStudentPortal = async (event) => {
       ]);
       await dbRequest("student_portal_events",{ method:"POST",prefer:"return=minimal",body:{ student_id:auth.student.id,event_type:"portal_opened",metadata:{ source:section === "free-training" ? "student_free_training" : "student_portal" } } });
       const record=id=>origins?.find(item=>item.id===id);
-      const summaries=await Promise.all((enrollments||[]).map(row=>withNmlsTrainingSummary(auth.student.id,{...row,enrollment_origin:record(row.enrollment_id)?.enrollment_origin||null})));
-      const split=splitPortalEnrollments(summaries.map(row=>({...row,review_role:record(row.enrollment_id)?.review_role||null})));
+      const summaries = await Promise.all((enrollments || []).map(async row => {
+        const origin = record(row.enrollment_id);
+        const enrollment = {...row, enrollment_origin:origin?.enrollment_origin || null, review_role:origin?.review_role || null};
+        const mortgage = row.discipline === 'mortgage' || row.product_type?.startsWith('mortgage_') || row.course_id?.startsWith('nmls-');
+        if (mortgage && !await courseAcknowledged(auth.student.id, row.enrollment_id).catch(() => false)) {
+          const page = isNmlsCreditReviewEnrollment(enrollment) ? 'course' : 'training';
+          return { enrollment_id:row.enrollment_id, course_id:row.course_id, course_name:row.course_name,
+            enrollment_origin:enrollment.enrollment_origin, review_role:enrollment.review_role, nmls_instructions_required:true,
+            resume_path:intakePath('/student/nmls-' + page + '/?enrollment_id=' + encodeURIComponent(row.enrollment_id)) };
+        }
+        return withNmlsTrainingSummary(auth.student.id, enrollment);
+      }));
+      const split = splitPortalEnrollments(summaries);
       const profile=profiles?.[0] || auth.student;
       /* Stated separately from the raw column so the portal can tell "never entered" from
          "entered", and never shows an empty box as though it held a saved number. */
       const nmlsIdentity=nmlsIdProfileState(profile?.nmls_id ?? null);
       if (section === "free-training") return sessionResponse(200,{ section,student:profile,enrollments:split.freeTraining,training,serverTime:new Date().toISOString() },cookies);
-      return sessionResponse(200,{ section,student:profile,nmlsIdentity,enrollments:split.main.map(asCreditReviewCourse),
+      return sessionResponse(200,{ section,student:profile,nmlsIdentity,enrollments:split.main.map(row => row.nmls_instructions_required ? row : asCreditReviewCourse(row)),
         freeTraining:{ enrollmentCount:split.freeTraining.length,href:"/student/free-training/" },serverTime:new Date().toISOString() },cookies);
     }
 

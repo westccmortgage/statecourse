@@ -1,3 +1,4 @@
+import { accountAcknowledged } from './nmls-intake.mjs';
 import { dbRequest } from "./db.mjs";
 import { parseJson, requireSameOrigin } from "./http.mjs";
 import { requireStudentSession, sessionCookies, sessionResponse } from "./student-session.mjs";
@@ -34,6 +35,7 @@ export const handleTrainingEnrollment = async (event) => {
     const courseId = String(input.courseId || "").trim();
     if (!courseId) fail("invalid_course_id");
 
+    if (isNmlsTrainingCourse(courseId) && !await accountAcknowledged(auth.student.id)) fail('nmls_instructions_required',428);
     const status = await governanceFor(courseId);
     if (status.training_access_enabled !== true) {
       throw Object.assign(new Error("training_access_not_enabled_for_this_offering"), {

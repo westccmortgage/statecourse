@@ -1,6 +1,9 @@
 import { randomBytes, createHash } from "node:crypto";
 import { requireStudentSession, sessionCookies, clearSessionCookies } from "./_lib/student-session.mjs";
 
+import { checkAccountEntry, claimIntake, intakeCookie } from "./_lib/nmls-intake.mjs";
+import { nmlsContext } from "../../public/statecourse/student/nmls-instructions/paths.mjs";
+
 export const config = { path: "/api/student/account" };
 
 function fail(code, status = 400) { throw Object.assign(new Error(code), { statusCode: status }); }
@@ -73,6 +76,7 @@ export default async function account(req) {
       return json(200, { ok: true, message: "If an account uses that email, a password reset link will be sent." });
     }
     if (input.action === "google_start") {
+      await checkAccountEntry(sessionEvent(req), input.returnTo);
       const settings = await auth("settings");
       if (settings.external?.google !== true) fail("google_not_configured", 503);
       const verifier = randomBytes(32).toString("base64url");
@@ -83,15 +87,20 @@ export default async function account(req) {
       target.searchParams.set("redirect_to", origin + (destination === "admin" ? "/admin/console/" : "/student/sign-in/"));
       target.searchParams.set("code_challenge", challenge);
       target.searchParams.set("code_challenge_method", "s256");
-      return json(200, { url: target.href }, [verifierCookie(verifier)]);
+      return json(200, { url: target.href }, [verifierCookie((nmlsContext(input.returnTo) ? 'n.' : '') + verifier)]);
     }
     if (input.action === "google_finish") {
-      const verifier = cookie(req, "__Host-sc_pkce");
+      const state = cookie(req, "__Host-sc_pkce");
+      const nmls = state.startsWith('n.');
+      const verifier = nmls ? state.slice(2) : state;
+      if (nmls) await checkAccountEntry(sessionEvent(req), '/student/nmls-course/');
       if (!/^[A-Za-z0-9_-]{43}$/.test(verifier) || typeof input.code !== "string" || input.code.length > 2048 || !input.code) fail("oauth_session_expired", 401);
       const session = await auth("token?grant_type=pkce", { body: { auth_code: input.code, code_verifier: verifier } });
       if (!session.access_token || !session.refresh_token) fail("authentication_failed", 401);
-      await requireStudentSession({ headers: { authorization: "Bearer " + session.access_token } });
-      return json(200, { ok: true }, [...sessionCookies(session), verifierCookie("", 0)]);
+      const verified = await requireStudentSession({ headers: { authorization: "Bearer " + session.access_token } });
+      const cookies = [...sessionCookies(session), verifierCookie("", 0)];
+      if (nmls && await claimIntake(sessionEvent(req), verified.student.id, verified.student.email)) cookies.push(intakeCookie());
+      return json(200, { ok: true }, cookies);
     }
     if (input.action === "reset" || input.action === "change") {
       validPassword(input.password);

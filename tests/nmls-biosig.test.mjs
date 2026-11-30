@@ -351,25 +351,9 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
       assert.equal(target.searchParams.get('version'), 'eq.' + context.courseVersion);
       return json([courseMetadata]);
     }
-    if (target.pathname === '/rest/v1/nmls_biosig_instruction_receipts') {
-      if (options.method === 'POST') {
-        const receipt = JSON.parse(options.body);
-        assert.equal(receipt.enrollment_id, enrollmentId); assert.equal(receipt.guide_version, '2026-11-30');
-        assert.equal(receipt.source_url, 'https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment');
-        guideReadAt = '2026-11-30T10:00:00Z'; return new Response(null, { status: 201 });
-      }
-      assert.equal(target.searchParams.get('enrollment_id'), 'eq.' + enrollmentId);
-      return json(guideReadAt ? [{ acknowledged_at: guideReadAt }] : []);
-    }
-    if (target.pathname === '/rest/v1/nmls_course_rocs_receipts') {
-      if (options.method === 'POST') {
-        const consent = JSON.parse(options.body);
-        assert.equal(consent.enrollment_id, enrollmentId); assert.equal(consent.rocs_version, '4');
-        assert.equal(consent.document_sha256, '571f651c690988c9b5e0c7c5c698a708604a66b43a500a7e9217d33214d3fc55');
-        acceptedAt = '2026-11-30T10:00:00Z'; return new Response(null, { status: 201 });
-      }
-      assert.equal(target.searchParams.get('enrollment_id'), 'eq.' + enrollmentId);
-      return json(acceptedAt ? [{ accepted_at: acceptedAt }] : []);
+    if (target.pathname === '/rest/v1/rpc/nmls_apply_entry_receipt') {
+      assert.equal(JSON.parse(options.body).p_enrollment, enrollmentId);
+      return json(Boolean(acceptedAt && guideReadAt));
     }
     if (target.pathname === '/rest/v1/rpc/nmls_training_context') return json(context);
     if (['/rest/v1/nmls_identity_challenges', '/rest/v1/nmls_biosig_identifiers'].includes(target.pathname)) return json(await table.request(`${target.pathname.replace('/rest/v1/', '')}${target.search}`, { method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : undefined }));
@@ -410,18 +394,15 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
     context.reviewRole = 'student_reviewer';
     assert.equal(hosts.includes('sandbox.verifyexpress.com'), false); assert.equal(table.rows.length, 0);
   });
-  await t.test('the closed course requires an explicit V4 agreement before the first check', async () => {
+  await t.test('the closed course requires both prior records, even when the launch request includes consent flags', async () => {
     hosts = [];
-    for (const input of [{ enrollmentId }, { enrollmentId, agreedToRocsVersion: '3' }]) {
-      const response = await start(input);
-      assert.equal(response.status, 409); assert.deepEqual(await response.json(), { error: 'nmls_rocs_required' });
+    for (const flags of [[false,false],[true,false],[false,true]]) {
+      [acceptedAt, guideReadAt] = flags.map(value => value ? '2026-11-30T10:00:00Z' : null);
+      const response = await start({ enrollmentId, agreedToRocsVersion:'4', instructionsReadVersion:'2026-11-30' });
+      assert.equal(response.status, 428); assert.deepEqual(await response.json(), {error:'nmls_instructions_required'});
     }
-    for (const readVersion of [undefined, true, 'older']) {
-      const response = await start({ enrollmentId, agreedToRocsVersion: '4', instructionsReadVersion: readVersion });
-      assert.equal(response.status, 409); assert.deepEqual(await response.json(), { error: 'biosig_instructions_required' });
-    }
-    assert.equal(acceptedAt, null); assert.equal(guideReadAt, null);
     assert.equal(table.rows.length, 0); assert.equal(hosts.includes('sandbox.verifyexpress.com'), false);
+    acceptedAt = guideReadAt = '2026-11-30T10:00:00Z';
   });
   await t.test('start: the server picks Begin, records a pending check and returns BSI\'s address', async () => {
     hosts = []; const response = await start({ enrollmentId, agreedToRocsVersion: '4', instructionsReadVersion: '2026-11-30' }), body = await response.json();
@@ -526,7 +507,7 @@ test('the course page offers the real check only in biosig mode and decides noth
   assert.match(page, /contact the NMLS help desk/);
   const enrollmentGuide = 'https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment';
   assert.match(html, /<!-- BIOSIG_ENROLLMENT_GUIDE -->/);
-  const guide = read('public/statecourse/student/nmls-demo/index.html');
+  const guide = read('public/statecourse/student/nmls-instructions/index.html');
   assert.equal(guide.includes(enrollmentGuide), false);
   for (const required of ['KB0015802', 'player.vimeo.com/video/830570648', 'BioSig-ID-Help.aspx']) assert.ok(guide.includes(required));
   assert.doesNotMatch(page + html, /contact (?:BioSig|BSI)|verifyexpress/i, 'support stays with NMLS');

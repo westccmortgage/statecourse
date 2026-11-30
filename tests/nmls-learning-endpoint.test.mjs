@@ -56,6 +56,7 @@ test('learning endpoint uses existing Supabase identity, strict HTTP and a priva
     calls.push(target.pathname);
     if (target.pathname === '/auth/v1/user') return options.headers.authorization === 'Bearer expired' ? json({}, 401) : json(user);
     if (target.pathname === '/auth/v1/token') return json({ access_token: 'fresh-access', refresh_token: 'fresh-refresh', expires_in: 3600, user });
+    if (target.pathname === '/rest/v1/nmls_entry_receipts') return Response.json([{acknowledged_at:'2026-11-30'}]);
     if (target.pathname === '/rest/v1/students') {
       assert.equal(JSON.parse(options.body).id, actor);
       return new Response(null, { status: 204 });
@@ -82,7 +83,7 @@ test('learning endpoint uses existing Supabase identity, strict HTTP and a priva
     assert.equal(body.course.id, course.id); assert.equal(body.progress.totalUnitCount, 45);
     for (const key of ['deliveryAllowed', 'studentDeliveryEnabled', 'creditIssuanceAllowed']) assert.equal(body[key], false);
     assert.equal(body.advisory, true); noPrivateData(body);
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_learning_snapshot']);
+    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/nmls_entry_receipts', '/rest/v1/rpc/nmls_learning_snapshot']);
     assert.equal(response.headers.get('cache-control'), 'no-store, private');
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');

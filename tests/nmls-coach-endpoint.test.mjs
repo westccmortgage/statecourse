@@ -36,7 +36,8 @@ test('private mortgage coach uses authenticated current source, durable admissio
   }
   assert.equal(target.origin,'https://coach-db.invalid');
   if(target.pathname==='/auth/v1/user')return options.headers.authorization==='Bearer rejected'?json({},401):json({id:actor,email:'training@example.test',user_metadata:{}});
-  if(target.pathname==='/rest/v1/students')return new Response(null,{status:204});
+  if (target.pathname === '/rest/v1/rpc/nmls_apply_entry_receipt') return Response.json(true);
+    if(target.pathname==='/rest/v1/students')return new Response(null,{status:204});
   if(target.pathname==='/rest/v1/rpc/nmls_training_context'){
    const p=JSON.parse(options.body);assert.equal(p.p_student_id,actor);assert.equal(p.p_enrollment_id,enrollmentId);
    return denied?json({message:'nmls_training_access_denied'},403):json(snapshot);

@@ -1,3 +1,4 @@
+import { afterIntake, courseAcknowledged } from './_lib/nmls-intake.mjs';
 import { withNmlsMedia } from './_lib/nmls-media.mjs';
 import { requireStudentSession, sessionCookies } from './_lib/student-session.mjs';
 import { requireSameOrigin } from './_lib/http.mjs';
@@ -34,8 +35,9 @@ export default async function handler(request: Request): Promise<Response> {
     const auth = await requireStudentSession(event);
     if (auth.refreshedSession) for (const cookie of sessionCookies(auth.refreshedSession)) headers.append('set-cookie', cookie);
     const snapshot = (input as { operation?: string } | null)?.operation === 'snapshot';
+    const authorized = afterIntake((args: {p_enrollment_id:string}) => courseAcknowledged(auth.student.id, args.p_enrollment_id), rpc);
     const trainingRpc = async (name: string, args: unknown) => {
-      const value = await rpc(name, args);
+      const value = await authorized(name, args);
       // Older training bookmarks may point to a review enrollment. Its student
       // actions belong to the course service that enforces the identity checks.
       if (name === 'nmls_training_context' && !snapshot && value?.reviewRole === 'student_reviewer') {
@@ -46,6 +48,7 @@ export default async function handler(request: Request): Promise<Response> {
     const result = await executeNmlsTraining(input, auth.student.id, { rpc: trainingRpc });
     return reply(result.status, await withNmlsMedia(result.body));
   } catch (error) {
+    if ((error as Error)?.message === 'nmls_instructions_required') return reply(428, {error:'nmls_instructions_required'});
     const result = nmlsTrainingPublicError(error); return reply(result.status, result.body);
   }
 }
