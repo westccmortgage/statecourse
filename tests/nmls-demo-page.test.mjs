@@ -132,9 +132,27 @@ test('a D5 refusal and a gateway HTML or XML response both show the course conta
     await f.load(); await f.agree(true);
     assert.equal(f.document.getElementById('status').textContent, 'Please contact StateCourse. This course has been misconfigured.');
     assert.equal(f.document.getElementById('courseContact').hidden, false);
+    assert.equal(f.document.getElementById('identityHelp').hidden, true);
     assert.equal(f.document.querySelector('#courseContact a').getAttribute('href'), 'mailto:support@statecourse.com');
     assert.equal(f.document.getElementById('launch').disabled, false);
     assert.equal(f.document.getElementById('launch').textContent, 'Start BioSig-ID · Begin');
     assert.deepEqual(f.redirects, []);
   }
+});
+
+test('a student can reach the NMLS identity help desk before Begin, on return, and after a verification problem', async () => {
+  const help = 'https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/stateresourcecenter/SitePages/BioSig-ID-Help.aspx';
+  const f = fixture(false, false, action => action === 'launch'
+    ? Response.json({ error: 'biosig_request_declined' }, { status: 409 }) : null);
+  await f.load();
+  const panel = f.document.getElementById('identityHelp');
+  assert.equal(panel.hidden, false); assert.equal(panel.querySelector('a').getAttribute('href'), help);
+  assert.match(panel.textContent, /password resets/);
+  await f.agree(true);
+  assert.equal(panel.hidden, false); assert.equal(f.document.getElementById('courseContact').hidden, true);
+  assert.match(f.document.getElementById('status').textContent, /NMLS BioSig-ID Help Desk/);
+  const returning = fixture(true); await returning.load();
+  assert.equal(returning.document.getElementById('guideReader').hasAttribute('open'), false);
+  assert.equal(returning.document.getElementById('identityHelp').hidden, false);
+  assert.equal(returning.document.getElementById('identityHelp').closest('details'), null);
 });

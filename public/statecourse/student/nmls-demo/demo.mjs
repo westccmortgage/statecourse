@@ -1,13 +1,13 @@
 const el = id => document.getElementById(id);
 const configurationMessage = 'Please contact StateCourse. This course has been misconfigured.';
-const serviceMessage = 'Please contact StateCourse. We could not start identity verification for this course.';
+const identityMessage = 'Your identity check could not be completed. The NMLS BioSig-ID Help Desk can help.';
 class StudentMessage extends Error {
-  constructor(message, contact = false) { super(message); this.contact = contact; }
+  constructor(message, contact = null) { super(message); this.contact = contact; }
 }
 const messages = {
   biosig_course_configuration_invalid: configurationMessage,
-  biosig_request_declined: serviceMessage,
-  biosig_not_configured: 'BioSig-ID is not enabled for this course. Your place is saved.',
+  biosig_request_declined: identityMessage,
+  biosig_not_configured: configurationMessage,
   biosig_identifier_unavailable: 'Your demonstration identifier could not be assigned. Please try again.',
   biosig_launch_unavailable: 'BioSig-ID could not open this check. Your earlier checks are saved. Please try again.',
   nmls_training_gate_closed: 'Enrollment for this demonstration is temporarily unavailable.',
@@ -26,6 +26,7 @@ function updateConsentButton() {
 
 function show(data) {
   el('courseContact').hidden = true;
+  el('identityHelp').hidden = false;
   nextStep = data.next;
   rulesRequired = !data.acceptedAt;
   guideRequired = data.instructionsRequired === true;
@@ -65,7 +66,7 @@ async function requestStep(action, extra) {
   }
   const data = await response.json().catch(() => null);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new StudentMessage(action === 'launch' ? configurationMessage : 'Your course could not be loaded. Please contact StateCourse.', true);
+    throw new StudentMessage(action === 'launch' ? configurationMessage : 'Your course could not be loaded. Please contact StateCourse.', 'course');
   }
   if (response.status === 403 && data.error === 'demo_access_restricted') {
     location.replace('/student/nmls-course/');
@@ -73,8 +74,9 @@ async function requestStep(action, extra) {
   }
   if (!response.ok) {
     const message = Object.hasOwn(messages, data.error) ? messages[data.error] : 'Your course could not be opened. Please contact StateCourse.';
-    throw new StudentMessage(message, !Object.hasOwn(messages, data.error) ||
-      ['biosig_course_configuration_invalid','biosig_request_declined','biosig_launch_unavailable'].includes(data.error));
+    const courseIssue = !Object.hasOwn(messages, data.error) ||
+      ['biosig_course_configuration_invalid','biosig_not_configured','nmls_training_gate_closed'].includes(data.error);
+    throw new StudentMessage(message, courseIssue ? 'course' : 'nmls');
   }
   return data;
 }
@@ -98,8 +100,10 @@ async function perform(action, extra = {}) {
     show(data);
   } catch (error) {
     const known = error instanceof StudentMessage;
-    el('status').textContent = known ? error.message : 'Your course could not be loaded. Check your connection or contact StateCourse.';
-    el('courseContact').hidden = known && !error.contact;
+    const courseIssue = known ? error.contact === 'course' : action !== 'launch';
+    el('status').textContent = known ? error.message : courseIssue ? 'Your course could not be loaded. Please contact StateCourse.' : identityMessage;
+    el('courseContact').hidden = !courseIssue;
+    el('identityHelp').hidden = courseIssue;
     el('retry').hidden = false;
   } finally {
     busy = false;
