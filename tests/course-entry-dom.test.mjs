@@ -163,6 +163,18 @@ test('signup shows the BioSig course sequence only for Mortgage Renewal, without
   assert.equal(document.querySelectorAll('input[name="nmlsId"],input[name="biosig"]').length,0);
  }
 });
+test('generic signup goes to My Courses and direct demonstration signup keeps its return address',()=>{
+ const script=readFileSync(new URL('../public/statecourse/student/register/student-register.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../public/statecourse/student/register/index.html',import.meta.url),'utf8');
+ for(const [search,expected] of [['','/student/'],['?return_to=%2Fstudent%2Fnmls-demo%2F','/student/nmls-demo/']]){
+  const {document}=parseHTML(html);
+  const form=document.getElementById('studentRegister');
+  Object.defineProperty(form,'elements',{value:Object.fromEntries([...form.querySelectorAll('input[name]')].map(el=>[el.name,el]))});
+  vm.runInNewContext(script,{document,location:{search},URL,URLSearchParams});
+  const next=new URL(document.getElementById('studentSignInLink').getAttribute('href'),'https://statecourse.test/student/register/');
+  assert.equal(next.searchParams.get('return_to'),expected);
+ }
+});
 test('sign-in Course Finder retains the selected mortgage vertical',async()=>{
  const source=readFileSync(new URL('../public/statecourse/student/sign-in/student-signin.js',import.meta.url),'utf8');
  for(const vertical of ['mortgage','real-estate']){

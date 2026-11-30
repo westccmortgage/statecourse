@@ -13,7 +13,7 @@ const fields = {
 };
 const errorElements = Object.fromEntries(Object.keys(fields).map((name) => [name, document.querySelector(`#${name}Error`)]));
 
-function safeReturnPath(value, fallback = "/get-licensed/") {
+function safeReturnPath(value, fallback = "/student/") {
   const path = String(value || fallback);
   return path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") ? path : fallback;
 }
@@ -29,7 +29,7 @@ function deriveReturnPath() {
     WA: "washington", WI: "wisconsin"
   };
   const stateCode = String(params.get("state") || "").toUpperCase();
-  return stateRoutes[stateCode] ? `/real-estate/${stateRoutes[stateCode]}/` : "/get-licensed/";
+  return stateRoutes[stateCode] ? `/real-estate/${stateRoutes[stateCode]}/` : "/student/";
 }
 
 const returnTo = deriveReturnPath();
