@@ -1,5 +1,12 @@
 const el = id => document.getElementById(id);
+const configurationMessage = 'Please contact StateCourse. This course has been misconfigured.';
+const serviceMessage = 'Please contact StateCourse. We could not start identity verification for this course.';
+class StudentMessage extends Error {
+  constructor(message, contact = false) { super(message); this.contact = contact; }
+}
 const messages = {
+  biosig_course_configuration_invalid: configurationMessage,
+  biosig_request_declined: serviceMessage,
   biosig_not_configured: 'BioSig-ID is not enabled for this course. Your place is saved.',
   biosig_identifier_unavailable: 'Your demonstration identifier could not be assigned. Please try again.',
   biosig_launch_unavailable: 'BioSig-ID could not open this check. Your earlier checks are saved. Please try again.',
@@ -18,6 +25,7 @@ function updateConsentButton() {
 }
 
 function show(data) {
+  el('courseContact').hidden = true;
   nextStep = data.next;
   rulesRequired = !data.acceptedAt;
   guideRequired = data.instructionsRequired === true;
@@ -55,12 +63,19 @@ async function requestStep(action, extra) {
     location.replace('/student/sign-in/?return_to=%2Fstudent%2Fnmls-course%2F');
     return null;
   }
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new StudentMessage(action === 'launch' ? configurationMessage : 'Your course could not be loaded. Please contact StateCourse.', true);
+  }
   if (response.status === 403 && data.error === 'demo_access_restricted') {
     location.replace('/student/nmls-course/');
     return null;
   }
-  if (!response.ok) throw new Error(messages[data.error] || 'Your course could not be opened. Please try again.');
+  if (!response.ok) {
+    const message = Object.hasOwn(messages, data.error) ? messages[data.error] : 'Your course could not be opened. Please contact StateCourse.';
+    throw new StudentMessage(message, !Object.hasOwn(messages, data.error) ||
+      ['biosig_course_configuration_invalid','biosig_request_declined','biosig_launch_unavailable'].includes(data.error));
+  }
   return data;
 }
 
@@ -82,7 +97,9 @@ async function perform(action, extra = {}) {
     if (data.redirect) { location.assign(data.redirect); return; }
     show(data);
   } catch (error) {
-    el('status').textContent = error.message || 'Please check your connection and try again.';
+    const known = error instanceof StudentMessage;
+    el('status').textContent = known ? error.message : 'Your course could not be loaded. Check your connection or contact StateCourse.';
+    el('courseContact').hidden = known && !error.contact;
     el('retry').hidden = false;
   } finally {
     busy = false;

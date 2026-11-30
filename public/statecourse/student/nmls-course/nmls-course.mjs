@@ -52,7 +52,9 @@ export const COURSE_WORDING = Object.freeze({
 export async function startIdentityCheck(enrollmentId, inSession = false, fetcher = globalThis.fetch, agreedToRocsVersion, instructionsReadVersion) {
   const response = await fetcher('/api/student/nmls/identity-check', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ enrollmentId, inSession, agreedToRocsVersion, instructionsReadVersion }), signal: AbortSignal.timeout(25000) });
-  return { status: response.status, body: await response.json().catch(() => ({})) };
+  const body = await response.json().catch(() => null);
+  return { status: response.status, body: body && typeof body === 'object' && !Array.isArray(body)
+    ? body : { error: 'biosig_launch_response_unreadable' } };
 }
 
 const IDENTITY_ERRORS = ['nmls_identity_check_required', 'nmls_identity_check_unavailable'];
@@ -97,7 +99,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   }
   async function beginIdentity() {
     if (launching || needsAcknowledgment()) return;
-    launching = true; identityNote = 'Contacting BioSig-ID…'; showIdentity();
+    launching = true; el('courseContact').hidden = true; identityNote = 'Contacting BioSig-ID…'; showIdentity();
     try {
       const version = identity?.conductRequired && el('courseRocsAgree').checked ? '4' : undefined;
       const guide = identity?.instructionsRequired && el('guideAgree').checked ? el('guideAgree').value : undefined;
@@ -106,6 +108,12 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
       if (status === 200 && typeof body.redirect === 'string' && body.redirect.startsWith('https://')) { win.location.assign(body.redirect); return; }
       if (body.error === 'nmls_rocs_required') identity = { ...identity, conductRequired: true };
       if (body.error === 'biosig_instructions_required') identity = { ...identity, instructionsRequired: true };
+      if (['biosig_course_configuration_invalid','biosig_launch_response_unreadable','biosig_request_declined'].includes(body.error)) {
+        identityNote = body.error === 'biosig_request_declined' ? 'Please contact StateCourse. We could not start identity verification for this course.'
+          : 'Please contact StateCourse. This course has been misconfigured.';
+        el('courseContact').hidden = false;
+        return;
+      }
       identityNote = body.error === 'nmls_rocs_required' ? 'Read and accept the Rules of Conduct to continue.'
         : body.error === 'biosig_instructions_required' ? 'Read and acknowledge the BioSig-ID first-time enrollment instructions to continue.'
         : body.error === 'nmls_id_required' ? 'Add your NMLS ID in My StateCourse first. BioSig-ID identifies you by that number.'

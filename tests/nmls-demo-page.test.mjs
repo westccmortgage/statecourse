@@ -37,7 +37,8 @@ function fixture(acceptedInitially, failLaunch = false, accessResponse, guideRea
   const fetch = async (_url, { body }) => {
     const input = JSON.parse(body);
     calls.push(input.action);
-    if (accessResponse) return accessResponse();
+    const override = accessResponse?.(input.action);
+    if (override) return override;
     if (input.action === 'accept') {
       assert.equal(input.agreed, !accepted);
       assert.equal(input.version, '4');
@@ -119,4 +120,21 @@ test('returning students and a failed launch keep the current action accessible 
   assert.equal(retry.document.getElementById('launch').disabled, false);
   assert.equal(retry.document.getElementById('launch').hidden, false);
   assert.equal(retry.redirects.length, 0);
+});
+
+test('a D5 refusal and a gateway HTML or XML response both show the course contact and leave Begin available', async () => {
+  for (const launchResponse of [
+    () => Response.json({ error: 'biosig_course_configuration_invalid' }, { status: 409 }),
+    () => new Response('<!DOCTYPE html><title>Gateway error</title>', { status: 502 }),
+    () => new Response('<SSO_RESPONSE><MESSAGE>Unexpected value D5 fails validation</MESSAGE></SSO_RESPONSE>', { status: 200 }),
+  ]) {
+    const f = fixture(false, false, action => action === 'launch' ? launchResponse() : null);
+    await f.load(); await f.agree(true);
+    assert.equal(f.document.getElementById('status').textContent, 'Please contact StateCourse. This course has been misconfigured.');
+    assert.equal(f.document.getElementById('courseContact').hidden, false);
+    assert.equal(f.document.querySelector('#courseContact a').getAttribute('href'), 'mailto:support@statecourse.com');
+    assert.equal(f.document.getElementById('launch').disabled, false);
+    assert.equal(f.document.getElementById('launch').textContent, 'Start BioSig-ID · Begin');
+    assert.deepEqual(f.redirects, []);
+  }
 });

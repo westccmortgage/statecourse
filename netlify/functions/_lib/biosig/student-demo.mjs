@@ -4,7 +4,7 @@ import { biosigConfig } from '../../../../config/nmls/biosig.mjs';
 import { dbRequest, rpc } from '../db.mjs';
 import { createChallengeStore } from './checkpoints.mjs';
 import { resolveBiosigUid } from './identifier.mjs';
-import { buildNmlsArgumentString, requestBiosigRedirect } from './sso.mjs';
+import { buildNmlsArgumentString, readBiosigCourse, requestBiosigRedirect, vendorRefusalCode } from './sso.mjs';
 import { isMortgageDemoUser } from '../nmls-course-entry.mjs';
 import { GUIDE_VERSION, acknowledgeInstructions, instructionsAcknowledged } from './enrollment-instructions.mjs';
 
@@ -71,14 +71,20 @@ export async function studentDemo(student, input, {
   if (mode() !== 'biosig' || !config.ready) fail('biosig_not_configured', 503);
   const uid = await identifier(config, { studentId: student.id, testAccount: true });
   if (!uid) fail('biosig_identifier_unavailable', 503);
+  const metadata = await readBiosigCourse(enrollment.course_id, enrollment.course_version, request);
   const challenge = await challenges.create({ enrollmentId, studentId: student.id, checkpoint: next[0], d3: next[1], uid });
   try {
     const args = buildNmlsArgumentString(config, { email: student.email, firstName: student.firstName,
-      lastName: student.lastName, uid, d3: next[1], challengeId: challenge.id });
+      lastName: student.lastName, course: metadata, uid, d3: next[1], challengeId: challenge.id });
     return { ...result, redirect: await launch(config, args) };
   } catch (error) {
     await challenges.fail(challenge.id).catch(() => {});
-    console.error('BioSig demonstration launch failed', { step: next[1], reason: String(error.message).split(':')[0] });
-    fail('biosig_launch_unavailable', 502);
+    const hoursDeclined = error.message === 'biosig_course_hours_declined';
+    const vendorCode = vendorRefusalCode(error);
+    console.error('BioSig demonstration launch failed', { step: next[1], challenge: challenge.id,
+      reason: hoursDeclined ? 'course_hours_declined' : vendorCode ? 'vendor_declined' : 'launch_unavailable', vendorCode });
+    if (hoursDeclined) fail('biosig_course_configuration_invalid', 409);
+    if (vendorCode) fail('biosig_request_declined', 409);
+    fail('biosig_launch_unavailable', 503);
   }
 }

@@ -14,6 +14,10 @@ function fixture(email, { rulesAccepted = false, successes = [] } = {}) {
   const deps = {
     enroll: async id => { assert.equal(id, student.id); return { enrollment }; },
     request: async (path, options) => {
+      if (path.startsWith('regulatory_course_versions?')) {
+        assert.ok(path.includes('course_id=eq.' + course.id + '&version=eq.' + course.version));
+        return [{ required_hours: '8.00', approval_number: null, title: null, application_id: null }];
+      }
       if (path.startsWith('nmls_biosig_instruction_receipts?')) {
         if (options?.method === 'POST') {
           assert.equal(options.body.enrollment_id, enrollment.id);
@@ -104,6 +108,20 @@ test('existing demo enrollments keep their progress without receiving a fabricat
   await second.call({ action: 'accept', instructionsReadVersion: '2026-11-30' });
   await second.call({ action: 'accept', instructionsReadVersion: '2026-11-30' });
   assert.equal(second.acknowledgments.length, 1);
+});
+
+test('a real provider refusal of D5 leaves the demo at Begin and returns the same course error on retry', async () => {
+  const f = fixture('eight_test_2@statecourse.com');
+  await f.call({ action: 'accept', agreed: true, version: '4', instructionsReadVersion: '2026-11-30' });
+  const failed = [];
+  f.deps.launch = async () => { throw Error('biosig_course_hours_declined'); };
+  f.deps.challenges.fail = async id => failed.push(id);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await assert.rejects(f.call({ action: 'launch', step: 'Begin' }), { message: 'biosig_course_configuration_invalid', statusCode: 409 });
+  }
+  assert.equal(failed.length, 2);
+  const status = await f.call({ action: 'status' });
+  assert.equal(status.next, 'Begin'); assert.equal(status.steps.filter(step => step.verified).length, 0);
 });
 
 test('ordinary and reviewer accounts cannot read, accept or launch demonstration steps', async () => {

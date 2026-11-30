@@ -1,3 +1,6 @@
+import { NMLS_TRAINING_COURSE } from '../../../../config/nmls-course-identity.mjs';
+import { NMLS_CREDIT_REVIEW } from '../../../../config/nmls/credit-review.mjs';
+import { dbRequest } from '../db.mjs';
 import BioSigInterfaceHelper from './interface-helper.mjs';
 import { nmlsBiosigCourseFields } from '../../../../config/nmls/biosig.mjs';
 
@@ -17,10 +20,25 @@ const field = value => String(value ?? '').replace(/[&=\r\n]/g, ' ').replace(/\s
 
 export const biosigHelper = config => new BioSigInterfaceHelper(config.pass, config.salt);
 
+export async function readBiosigCourse(courseId, version, request = dbRequest) {
+  const scope = 'course_id=eq.' + encodeURIComponent(courseId) + '&version=eq.' + encodeURIComponent(version);
+  const [row] = await request('regulatory_course_versions?' + scope +
+    '&select=required_hours,approval_number,title:configuration->>biosig_title,application_id:configuration->>nmls_application_id&limit=1');
+  // This existing catalog version predates the optional BioSig title and application fields.
+  const pinned = courseId === NMLS_TRAINING_COURSE.id && version === NMLS_TRAINING_COURSE.version ? NMLS_CREDIT_REVIEW : null;
+  const metadata = { ...row, title: row?.title || pinned?.title, application_id: row?.application_id || pinned?.applicationId };
+  nmlsBiosigCourseFields(new Date(), metadata);
+  return metadata;
+}
+
+export function vendorRefusalCode(error) {
+  return /^biosig_refused:(\d{1,4})$/.exec(error?.message)?.[1] ?? null;
+}
+
 // Generic fields from BSI's helper, then the NMLS fields, then our reference.
-export function buildNmlsArgumentString(config, { email, firstName, lastName, uid, d3, challengeId }, now = new Date()) {
+export function buildNmlsArgumentString(config, { email, firstName, lastName, uid, d3, challengeId, course: metadata }, now = new Date()) {
   if (!field(uid)) fail('nmls_id_required', 409);
-  const course = nmlsBiosigCourseFields(now);
+  const course = nmlsBiosigCourseFields(now, metadata);
   const base = biosigHelper(config).generateArgumentString(config.sharedCode, config.systemId, config.customerId, config.locale, config.newWindow,
     field(email), field(firstName), field(lastName), field(uid), now.toISOString());
   return `${base}&ls=${field(course.ls)}&as=${field(course.as)}&d1=${field(course.d1)}&d2=${field(course.d2)}&d3=${field(d3)}&d4=${field(course.d4)}&d5=${field(course.d5)}&${CHALLENGE_ARGUMENT}=${field(challengeId)}`;
@@ -85,12 +103,20 @@ export async function requestBiosigRedirect(config, argumentString, { fetcher = 
     response = await fetcher(buildInboundUrl(config, argumentString), { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     body = await response.text();
   } catch { fail('biosig_unreachable'); }
-  if (!response.ok) fail('biosig_http_error');
   const sso = parseSsoResponseXml(body);
+  // BSI can send this refusal in XML even with an HTTP error or a nonnumeric code.
+  // Store only the field name in diagnostics. The upstream body can contain student data.
+  if (/\bd5\b/i.test(sso.message) && /unexpected|invalid|fail|reject|not (?:valid|accepted|allowed)|out of range/i.test(sso.message)) {
+    fail('biosig_course_hours_declined', 409);
+  }
+  if (!response.ok) fail('biosig_http_error');
   let target = null;
   try { target = new URL(sso.redirect); } catch { /* handled below */ }
   // Same test as BSI's sample (code 100 and a redirect), plus: the student is only ever
   // sent to an https address.
-  if (sso.code !== '100' || !target || target.protocol !== 'https:') fail(`biosig_refused:${/^\d{1,4}$/.test(sso.code) ? sso.code : 'unreadable'}`, 502);
+  if (sso.code !== '100' || sso.status.toLowerCase() === 'failure') {
+    fail(`biosig_refused:${/^\d{1,4}$/.test(sso.code) ? sso.code : 'unreadable'}`, 502);
+  }
+  if (!target || target.protocol !== 'https:') fail('biosig_invalid_redirect', 502);
   return target.href;
 }

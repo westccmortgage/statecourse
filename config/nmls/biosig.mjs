@@ -1,5 +1,4 @@
 import { NMLS_TRAINING_COURSE } from '../nmls-course-identity.mjs';
-import { NMLS_CREDIT_REVIEW } from './credit-review.mjs';
 
 // BioSig-ID configuration for the credit version of the national mortgage course.
 //
@@ -47,18 +46,19 @@ function inboundUrl(value) {
   return /\.aspx$/i.test(url.pathname) ? url.href : null;
 }
 
-// Fields BSI's generic helper does not send but an NMLS course must (BSI 2019 Interface
-// Specification). `d2` is the NMLS course number once one is assigned; until then the
-// application number, which BSI has been asked to confirm.
-export function nmlsBiosigCourseFields(now = new Date()) {
-  return Object.freeze({
-    ls: 'NMLS#' + NMLS_TRAINING_COURSE.providerId,
-    as: 'CE-course',
-    d1: String(now.getUTCFullYear()),
-    d2: NMLS_TRAINING_COURSE.courseApprovalId || NMLS_CREDIT_REVIEW.applicationId,
-    d4: NMLS_CREDIT_REVIEW.title,
-    d5: '8',
-  });
+// The CE launch uses the catalog version assigned to this enrollment. Title and
+// credit hours are independent. Only this CE interface uses the 1–12 hour range.
+export function nmlsBiosigCourseFields(now, metadata) {
+  const rawHours = metadata?.required_hours;
+  const hours = typeof rawHours === 'string' && /^\d+(?:\.0+)?$/.test(rawHours) ? Number(rawHours) : rawHours;
+  const number = String(metadata?.approval_number || metadata?.application_id || '').trim();
+  const title = metadata?.title;
+  if (!Number.isInteger(hours) || hours < 1 || hours > 12 || !/^\d+$/.test(number) ||
+      typeof title !== 'string' || !title.trim()) {
+    throw Object.assign(new Error('biosig_course_configuration_invalid'), { statusCode: 409 });
+  }
+  return { ls: 'NMLS#' + NMLS_TRAINING_COURSE.providerId, as: 'CE-course', d1: String(now.getUTCFullYear()),
+    d2: number, d4: title.trim(), d5: String(hours) };
 }
 
 const clean = value => String(value ?? '').trim();

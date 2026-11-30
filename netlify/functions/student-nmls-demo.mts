@@ -15,7 +15,7 @@ export default function demo(request: Request) {
       const code = (error as Error).message;
       const allowed = ['invalid_request', 'rules_agreement_required', 'biosig_instructions_required', 'course_access_unavailable', 'demo_access_restricted',
         'student_auth_required', 'invalid_student_session', 'biosig_not_configured',
-        'biosig_identifier_unavailable', 'biosig_launch_unavailable', 'nmls_training_gate_closed'];
+        'biosig_identifier_unavailable', 'biosig_launch_unavailable', 'biosig_course_configuration_invalid', 'biosig_request_declined', 'nmls_training_gate_closed'];
       return sessionResponse(Number((error as { statusCode?: number }).statusCode) || 503,
         { error: allowed.includes(code) ? code : 'course_temporarily_unavailable' }, cookies);
     }

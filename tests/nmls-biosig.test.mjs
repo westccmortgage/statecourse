@@ -18,6 +18,7 @@ const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'
 const SAMPLE = { BIOSIG_SYSTEM_ID: 'SID', BIOSIG_CUSTOMER_ID: 'CID', BIOSIG_SHARED_CODE: 'SC', BIOSIG_PASS: 'random-pass-guid-code',
   BIOSIG_SALT: 'random-salt-guid-code', BIOSIG_VECTOR: 'random-vector-16', BIOSIG_PARTNER: 'partner' };
 const ready = (extra = {}) => biosigConfig({ ...SAMPLE, ...extra });
+const courseMetadata = { title: '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education', application_id: '109386', required_hours: '8.00' };
 const NMLS = 'nmls-ce-2026-comprehensive-8';
 
 test("the helper reproduces BSI's own sample byte for byte", () => {
@@ -129,18 +130,31 @@ test('no BSI value is stored in the repository', () => {
 
 test('the NMLS argument string: generic fields, then NMLS fields, then our reference', () => {
   const now = new Date('2026-11-23T18:00:00.000Z');
-  const args = buildNmlsArgumentString(ready(), { email: 'ana@example.test', firstName: 'Ana', lastName: 'Lee', uid: '1234567', d3: 'Middle#1', challengeId: 'ref-1' }, now);
+  const args = buildNmlsArgumentString(ready(), { course: courseMetadata, email: 'ana@example.test', firstName: 'Ana', lastName: 'Lee', uid: '1234567', d3: 'Middle#1', challengeId: 'ref-1' }, now);
   assert.equal(args, 'ts=2026-11-23T18:00:00.000Z&sc=SC&sid=SID&cid=CID&lc=en_US&nw=false&em=ana@example.test&fn=Ana&ln=Lee&uid=1234567' +
     '&ls=NMLS#1405133&as=CE-course&d1=2026&d2=109386&d3=Middle#1&d4=8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education&d5=8&statecourse_ref=ref-1');
-  assert.deepEqual(nmlsBiosigCourseFields(new Date('2027-01-02T00:00:00Z')).d1, '2027');
+  assert.deepEqual(nmlsBiosigCourseFields(new Date('2027-01-02T00:00:00Z'), courseMetadata).d1, '2027');
   // A value cannot smuggle in another field.
-  const hostile = buildNmlsArgumentString(ready(), { email: 'a@b.c', firstName: 'Ana&vs=True', lastName: 'Lee=x', uid: '1', d3: 'Begin', challengeId: 'r' }, now);
+  const hostile = buildNmlsArgumentString(ready(), { course: courseMetadata, email: 'a@b.c', firstName: 'Ana&vs=True', lastName: 'Lee=x', uid: '1', d3: 'Begin', challengeId: 'r' }, now);
   assert.match(hostile, /&fn=Ana vs True&ln=Lee x&uid=1&/); assert.equal(hostile.split('&').filter(pair => pair.startsWith('vs=')).length, 0);
   assert.throws(() => buildNmlsArgumentString(ready(), { email: 'a@b.c', uid: '', d3: 'Begin', challengeId: 'r' }), /nmls_id_required/);
 });
 
+test('BioSig reads the CE hours from the enrolled version, independently of its marketing title', () => {
+  const now = new Date('2026-11-30T12:00:00Z');
+  const build = (hours, title = 'State law update') => buildNmlsArgumentString(ready(),
+    { course: { required_hours: hours, title, approval_number: '43210', application_id: '98765' }, uid: 'test', d3: 'Begin', challengeId: 'ref' }, now);
+  for (const hours of [1, 4, 8, 12, '4.00']) {
+    const fields = new URLSearchParams(build(hours));
+    assert.equal(fields.get('d5'), String(Number(hours))); assert.equal(fields.get('d4'), 'State law update');
+    assert.equal(fields.get('d2'), '43210');
+  }
+  assert.equal(new URLSearchParams(build(4, '2027 reporting update')).get('d5'), '4');
+  for (const hours of [null, '', 0, 13, 22, 4.5, '4 hours']) assert.throws(() => build(hours), /biosig_course_configuration_invalid/);
+});
+
 test('inbound address: encrypted once, URL-encoded, sent to SSOInbound.aspx, with no Base64 step before encryption', () => {
-  const config = ready(), args = buildNmlsArgumentString(config, { email: 'a@b.c', firstName: 'A', lastName: 'B', uid: '7', d3: 'Begin', challengeId: 'r' });
+  const config = ready(), args = buildNmlsArgumentString(config, { course: courseMetadata, email: 'a@b.c', firstName: 'A', lastName: 'B', uid: '7', d3: 'Begin', challengeId: 'r' });
   const url = new URL(buildInboundUrl(config, args));
   assert.equal(url.origin + url.pathname, 'https://sandbox.verifyexpress.com/interface/standard/partner/SSOInbound.aspx');
   assert.deepEqual([...url.searchParams.keys()], ['args']);
@@ -179,11 +193,17 @@ test('BSI\'s launch answer: only code 100 with an https address sends the studen
   const good = buildSsoResponseXml('Success', '100', 'None', 'https://sandbox.verifyexpress.com/app/launch?t=1');
   assert.equal(await requestBiosigRedirect(config, 'ts=x', { fetcher: answer(good) }), 'https://sandbox.verifyexpress.com/app/launch?t=1');
   assert.match(calls[0][0], /^https:\/\/sandbox\.verifyexpress\.com\/interface\/standard\/partner\/SSOInbound\.aspx\?args=/); assert.equal(calls[0][1], 'GET');
-  for (const xml of [buildSsoResponseXml('Failure', '110', 'Unknown error', 'https://x.example/'), buildSsoResponseXml('Success', '100', 'None', ''),
+  for (const xml of [buildSsoResponseXml('Failure', '100', 'Rejected', 'https://x.example/'), buildSsoResponseXml('Failure', '110', 'Unknown error', 'https://x.example/'), buildSsoResponseXml('Success', '100', 'None', ''),
     buildSsoResponseXml('Success', '100', 'None', 'http://insecure.example/'), buildSsoResponseXml('Success', '100', 'None', 'javascript:alert(1)'), '<html></html>'])
-    await assert.rejects(() => requestBiosigRedirect(config, 'ts=x', { fetcher: answer(xml) }), /^Error: biosig_refused:(110|100|unreadable)$/);
+    await assert.rejects(() => requestBiosigRedirect(config, 'ts=x', { fetcher: answer(xml) }), /^Error: biosig_(?:refused:(110|100|unreadable)|invalid_redirect)$/);
   await assert.rejects(() => requestBiosigRedirect(config, 'ts=x', { fetcher: async () => new Response('down', { status: 502 }) }), /biosig_http_error/);
   await assert.rejects(() => requestBiosigRedirect(config, 'ts=x', { fetcher: async () => { throw new Error('ECONNRESET secret-url'); } }), error => error.message === 'biosig_unreachable');
+});
+
+test('a D5 XML rejection is recognized even when the vendor returns an HTTP error', async () => {
+  const body = buildSsoResponseXml('Failure', '410', 'Unexpected value D5 fails validation', '');
+  await assert.rejects(requestBiosigRedirect(ready(), 'ts=x', { fetcher: async () => new Response(body, { status: 422 }) }),
+    /biosig_course_hours_declined/);
 });
 
 test('which checkpoint is owed', () => {
@@ -326,6 +346,11 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
     if (target.host === 'sandbox.verifyexpress.com') { sent = target; return new Response(bsiAnswer(), { status: 200 }); }
     assert.equal(target.origin, db, `unexpected host ${target.host}`);
     if (target.pathname === '/auth/v1/user') return json({ id: actor, email: 'closed-reviewer@example.test' });
+    if (target.pathname === '/rest/v1/regulatory_course_versions') {
+      assert.equal(target.searchParams.get('course_id'), 'eq.' + context.courseId);
+      assert.equal(target.searchParams.get('version'), 'eq.' + context.courseVersion);
+      return json([courseMetadata]);
+    }
     if (target.pathname === '/rest/v1/nmls_biosig_instruction_receipts') {
       if (options.method === 'POST') {
         const receipt = JSON.parse(options.body);
@@ -443,10 +468,18 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
   await t.test('BSI refusing or being down: reported plainly, the check is closed, and no secret is logged', async () => {
     const fresh = fakeTable(); table.rows.length = 0; logged.length = 0;
     bsiAnswer = () => buildSsoResponseXml('Failure', '250', 'Timestamp not found or not accepted', '');
-    const response = await start(); assert.equal(response.status, 409); assert.deepEqual(await response.json(), { error: 'nmls_identity_check_unavailable' });
+    const response = await start(); assert.equal(response.status, 409); assert.deepEqual(await response.json(), { error: 'biosig_request_declined' });
     assert.equal(table.rows.at(-1).status, 'failed');
     assert.match(logged.join(' '), /biosig_refused:250/); assert.match(logged.join(' '), /Begin/);
     assert.doesNotMatch(logged.join(' '), /random-pass|random-salt|random-vector|1234567|StateCourse-001|closed-reviewer|args=/); assert.ok(fresh);
+  });
+  await t.test('D5 rejected by BSI is a course configuration error, with no upstream message in the student response', async () => {
+    table.rows.length = 0;
+    bsiAnswer = () => buildSsoResponseXml('Failure', '310', 'Unexpected value D5 fails validation', '');
+    const response = await start();
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: 'biosig_course_configuration_invalid' });
+    assert.equal(table.rows.at(-1).status, 'failed');
   });
   await t.test('each callback leaves one diagnostic line with its outcome and nothing sensitive', async () => {
     logged.length = 0; table.rows.length = 0;
@@ -493,7 +526,9 @@ test('the course page offers the real check only in biosig mode and decides noth
   assert.match(page, /contact the NMLS help desk/);
   const enrollmentGuide = 'https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment';
   assert.match(html, /<!-- BIOSIG_ENROLLMENT_GUIDE -->/);
-  assert.ok(read('public/statecourse/student/nmls-demo/index.html').includes(enrollmentGuide));
+  const guide = read('public/statecourse/student/nmls-demo/index.html');
+  assert.equal(guide.includes(enrollmentGuide), false);
+  for (const required of ['KB0015802', 'player.vimeo.com/video/830570648', 'BioSig-ID-Help.aspx']) assert.ok(guide.includes(required));
   assert.doesNotMatch(page + html, /contact (?:BioSig|BSI)|verifyexpress/i, 'support stays with NMLS');
   assert.match(page, /body\.redirect\.startsWith\('https:\/\/'\)/);
   // No client-side "verified" flag, storage or simulated success exists.
