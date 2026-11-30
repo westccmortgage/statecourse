@@ -66,10 +66,10 @@ export const PROVIDER_FACTS = Object.freeze({
   agentForServiceOfProcess: "Anatoliy Kanevsky",
   principal: "Anatoliy Kanevsky, Founder",
   principalLicense: "California real estate broker licence 01385024",
-  sponsorNumber: null,
+  sponsorNumber: "1405133",
   /* Owner-reported 2026-10-19 and reconfirmed 2026-10-29: the three California course
      applications are submitted and under DRE review. Receipt/date not yet recorded. */
-  applicationStatus: "Applications for StateCourse's three California courses have been submitted to the California Department of Real Estate and are under review. No approval has been issued yet."
+  applicationStatus: "StateCourse's NMLS provider approval is confirmed under Provider ID 1405133. The 2027 mortgage continuing-education course approval remains pending."
 });
 
 export function verificationFor(stateCode) {
