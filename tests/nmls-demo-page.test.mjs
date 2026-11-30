@@ -69,6 +69,7 @@ test('both explicit acknowledgments are required before Begin; watching the vide
   const f = fixture(false);
   await f.load();
   assert.equal(f.document.getElementById('rules').hidden, false);
+  assert.equal(f.document.getElementById('guideReader').hasAttribute('open'), true);
   assert.equal(f.document.querySelector('#biosigGuide ol').children.length, 3);
   assert.equal(f.document.querySelector('#biosigGuide a[href*="vimeo.com"]').textContent, 'Watch the enrollment video (optional)');
   assert.equal(f.document.querySelector('#consent button').disabled, true);
@@ -106,6 +107,9 @@ test('returning students and a failed launch keep the current action accessible 
   assert.equal(f.document.getElementById('launch').hidden, false);
   assert.equal(f.document.getElementById('ruleReader').hasAttribute('open'), false);
   assert.equal(f.document.getElementById('rules').hidden, false, 'the accepted rules are still available to reread');
+  const guide = f.document.getElementById('guideReader');
+  assert.equal(guide.hasAttribute('open'), false);
+  assert.equal(guide.closest('[hidden]'), null, 'returning learners can reopen the guide in the same page without a new acknowledgment');
   assert.equal(f.document.querySelector('#checkpoints details').hasAttribute('open'), false);
   assert.ok(!f.document.querySelector('#checkpoints details').contains(f.document.getElementById('launch')));
   const retry = fixture(false, true);

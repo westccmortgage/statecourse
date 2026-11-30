@@ -28,6 +28,7 @@ function show(data) {
   el('rulesAcknowledgment').hidden = !rulesRequired;
   el('agree').disabled = !rulesRequired;
   el('guideStep').hidden = !guideRequired;
+  el('guideReader').toggleAttribute('open', guideRequired);
   el('guideAgree').disabled = !guideRequired;
   el('consent').hidden = !rulesRequired && !guideRequired;
   el('checkpoints').hidden = rulesRequired || guideRequired;

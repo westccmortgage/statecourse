@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>Mortgage CE course demonstration | StateCourse</title>
   <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/national.css">
-  <link rel="stylesheet" href="/course-entry.css"><link rel="stylesheet" href="demo.css?v=20261130-guide">
+  <link rel="stylesheet" href="/course-entry.css"><link rel="stylesheet" href="demo.css?v=20261130-guide2">
 </head>
 <body>
 <header class="entry-header"><a class="national-brand" href="/">StateCourse</a><nav aria-label="Account"><a href="/student/">My Courses</a></nav></header>
@@ -17,7 +17,6 @@
     <button class="cta-button" type="button" id="launch" hidden>Start BioSig-ID</button>
     <p id="lessonLink" hidden><a id="lessons" href="/student/">Open the course lessons →</a></p>
     <details class="checkpoint-history"><summary><span id="count">View all eight checkpoints</span></summary><ol id="steps"></ol></details>
-    <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">BioSig-ID enrollment instructions</a> · <a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf" target="_blank" rel="noopener">NMLS rules (PDF)</a></p>
   </section>
   <section id="rules" aria-labelledby="rulesTitle" hidden>
     <details id="ruleReader" open>
@@ -131,27 +130,27 @@
         </div>
       </article>
     </details>
+    <label id="rulesAcknowledgment"><input id="agree" form="consent" type="checkbox" required> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label>
+    <details id="guideReader" open>
+      <summary><h2 id="biosigGuideTitle">BioSig-ID first-time enrollment instructions</h2></summary>
+      <article id="biosigGuide" aria-labelledby="biosigGuideTitle">
+        <p>After you accept the NMLS rules, start BioSig-ID from this course. On your first visit, BioSig-ID will guide you through creating a password that you draw.</p>
+        <ol>
+          <li>Use a mouse, touchpad, touchscreen or stylus to draw four characters.</li>
+          <li>Draw the same four characters two more times. Use the same strokes and motion each time.</li>
+          <li>Draw them once more to confirm your password and finish enrollment. Then return to the course.</li>
+        </ol>
+        <p><a href="https://player.vimeo.com/video/830570648" target="_blank" rel="noopener">Watch the enrollment video (optional)</a></p>
+        <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">Read the BioSig-ID first-time enrollment instructions</a> · <a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/stateresourcecenter/SitePages/BioSig-ID-Help.aspx" target="_blank" rel="noopener">NMLS help desk</a></p>
+      </article>
+    </details>
     <form id="consent" hidden>
-      <label id="rulesAcknowledgment"><input id="agree" type="checkbox" required> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label>
-      <div id="guideStep">
-        <article id="biosigGuide" aria-labelledby="biosigGuideTitle">
-          <h3 id="biosigGuideTitle">BioSig-ID first-time enrollment instructions</h3>
-          <p>After you accept the NMLS rules, start BioSig-ID from this course. On your first visit, BioSig-ID will guide you through creating a password that you draw.</p>
-          <ol>
-            <li>Use a mouse, touchpad, touchscreen or stylus to draw four characters.</li>
-            <li>Draw the same four characters two more times. Use the same strokes and motion each time.</li>
-            <li>Draw them once more to confirm your password and finish enrollment. Then return to the course.</li>
-          </ol>
-          <p><a href="https://player.vimeo.com/video/830570648" target="_blank" rel="noopener">Watch the enrollment video (optional)</a></p>
-          <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">Read the BioSig-ID first-time enrollment instructions</a> · <a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/stateresourcecenter/SitePages/BioSig-ID-Help.aspx" target="_blank" rel="noopener">NMLS help desk</a></p>
-        </article>
-        <label><input id="guideAgree" type="checkbox" value="2026-11-30" required> I have read the BioSig-ID first-time enrollment instructions.</label>
-      </div>
+      <label id="guideStep"><input id="guideAgree" type="checkbox" value="2026-11-30" required> I have read the BioSig-ID first-time enrollment instructions.</label>
       <button type="submit" class="cta-button" disabled>Accept and start BioSig-ID</button>
     </form>
   </section>
   <button id="retry" hidden type="button">Check course status again</button>
 </main>
-<script type="module" src="demo.mjs?v=20261130-guide"></script>
+<script type="module" src="demo.mjs?v=20261130-guide2"></script>
 </body>
 </html>

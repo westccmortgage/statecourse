@@ -63,6 +63,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   let mode = 'off', sequence = [], queue = [], opened = false, passedBefore = null, finalCleared = false, workspace = null;
   let identity = null, identityOwed = false, identityNote = '', enrollmentId = null, pausing = false;
   let launching = false;
+  let guideWasRequired;
   // True once study has actually run on this page. A checkpoint reached after that is part
   // of the sitting; one met on arrival is a return, which BSI is told as "Resuming-…".
   let studiedHere = false;
@@ -78,7 +79,13 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
     el('checkpointPanel').hidden = !identityOwed; el('courseBody').hidden = identityOwed;
     el('checkpointContinue').hidden = true; el('identityStart').hidden = !identityOwed;
     el('courseConduct').hidden = !identityOwed || identity?.conductRequired !== true;
-    el('courseGuide').hidden = !identityOwed || identity?.instructionsRequired !== true;
+    const needsGuide = identity?.instructionsRequired === true;
+    el('courseGuide').hidden = !identityOwed;
+    el('courseGuideAcknowledgment').hidden = !identityOwed || !needsGuide;
+    if (needsGuide !== guideWasRequired) {
+      el('courseGuide').toggleAttribute('open', needsGuide);
+      guideWasRequired = needsGuide;
+    }
     if (!identityOwed) return;
     const due = identity?.due, failed = identity?.last?.status === 'failed';
     el('checkpointPosition').textContent = due?.d3 ? `BioSig-ID checkpoint: ${due.d3}` : 'BioSig-ID checkpoint';
