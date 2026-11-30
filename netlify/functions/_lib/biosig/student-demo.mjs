@@ -6,6 +6,7 @@ import { createChallengeStore } from './checkpoints.mjs';
 import { resolveBiosigUid } from './identifier.mjs';
 import { buildNmlsArgumentString, requestBiosigRedirect } from './sso.mjs';
 import { isMortgageDemoUser } from '../nmls-course-entry.mjs';
+import { GUIDE_VERSION, acknowledgeInstructions, instructionsAcknowledged } from './enrollment-instructions.mjs';
 
 export const ROCS_URL = 'https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf';
 export const DEMO_STEPS = Object.freeze([
@@ -33,20 +34,30 @@ export async function studentDemo(student, input, {
   }
   const enrollmentId = enrollment.id;
   const scope = 'enrollment_id=eq.' + encodeURIComponent(enrollmentId) + '&student_id=eq.' + encodeURIComponent(student.id);
-  if (action === 'accept') {
-    if (input.version !== '4' || input.agreed !== true) fail('rules_agreement_required', 400);
-    await request('nmls_demo_runs?on_conflict=enrollment_id', { method: 'POST',
-      prefer: 'resolution=ignore-duplicates,return=minimal',
-      body: { student_id: student.id, enrollment_id: enrollmentId, course_id: course.id,
-        course_version: course.version, rocs_version: '4', document_url: ROCS_URL } });
-  }
-  const [consent] = await request('nmls_demo_runs?' + scope + '&rocs_version=eq.4&select=accepted_at&limit=1');
+  const readRules = () => request('nmls_demo_runs?' + scope + '&rocs_version=eq.4&select=accepted_at&limit=1');
+  let [consent] = await readRules();
   const completed = consent
     ? await request('nmls_demo_challenges?' + scope + '&status=eq.verified&select=d3')
     : [];
   const verified = new Set(completed.map(row => row.d3));
   const next = DEMO_STEPS.find(([, name]) => !verified.has(name));
-  const result = { acceptedAt: consent?.accepted_at || null,
+  let instructionsRequired = !verified.has('Begin') && !await instructionsAcknowledged(enrollmentId, request);
+  if (action === 'accept') {
+    if (!consent && (input.version !== '4' || input.agreed !== true)) fail('rules_agreement_required', 400);
+    if (instructionsRequired && input.instructionsReadVersion !== GUIDE_VERSION) fail('biosig_instructions_required', 409);
+    if (!consent) {
+      await request('nmls_demo_runs?on_conflict=enrollment_id', { method: 'POST',
+        prefer: 'resolution=ignore-duplicates,return=minimal',
+        body: { student_id: student.id, enrollment_id: enrollmentId, course_id: course.id,
+          course_version: course.version, rocs_version: '4', document_url: ROCS_URL } });
+      [consent] = await readRules();
+    }
+    if (instructionsRequired) {
+      await acknowledgeInstructions(enrollmentId, request);
+      instructionsRequired = false;
+    }
+  }
+  const result = { acceptedAt: consent?.accepted_at || null, instructionsRequired,
     steps: DEMO_STEPS.map(([, name]) => ({ name, verified: verified.has(name) })),
     next: next?.[1] || null,
     lessons: verified.has('Begin') ? (enrollment.review_role ? '/student/nmls-course/' : course.studentRoute) +
@@ -55,6 +66,7 @@ export async function studentDemo(student, input, {
   if (!consent) fail('rules_agreement_required', 409);
   // A stale tab cannot silently start a different step, even after a successful callback.
   if (!next || next[1] !== input.step) return result;
+  if (instructionsRequired) fail('biosig_instructions_required', 409);
   const config = settings();
   if (mode() !== 'biosig' || !config.ready) fail('biosig_not_configured', 503);
   const uid = await identifier(config, { studentId: student.id, testAccount: true });

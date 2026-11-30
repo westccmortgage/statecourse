@@ -13,7 +13,7 @@ export default function demo(request: Request) {
       return sessionResponse(200, await studentDemo(student, JSON.parse(event.body)), cookies);
     } catch (error) {
       const code = (error as Error).message;
-      const allowed = ['invalid_request', 'rules_agreement_required', 'course_access_unavailable', 'demo_access_restricted',
+      const allowed = ['invalid_request', 'rules_agreement_required', 'biosig_instructions_required', 'course_access_unavailable', 'demo_access_restricted',
         'student_auth_required', 'invalid_student_session', 'biosig_not_configured',
         'biosig_identifier_unavailable', 'biosig_launch_unavailable', 'nmls_training_gate_closed'];
       return sessionResponse(Number((error as { statusCode?: number }).statusCode) || 503,

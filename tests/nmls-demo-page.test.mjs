@@ -29,49 +29,64 @@ test('all four official ROCS V4 pages are readable in the initial HTML before ag
   assert.equal(rules.querySelectorAll('#rocsDocument ol > li').length, 10);
 });
 
-function fixture(acceptedInitially, failLaunch = false, accessResponse) {
+function fixture(acceptedInitially, failLaunch = false, accessResponse, guideReadInitially = acceptedInitially) {
   const { document, window } = parseHTML(html);
   const steps = [{ name: 'Begin', verified: false }];
   const calls = [], redirects = [];
-  let accepted = acceptedInitially;
+  let accepted = acceptedInitially, guideRead = guideReadInitially;
   const fetch = async (_url, { body }) => {
     const input = JSON.parse(body);
     calls.push(input.action);
     if (accessResponse) return accessResponse();
     if (input.action === 'accept') {
-      assert.equal(input.agreed, true);
+      assert.equal(input.agreed, !accepted);
       assert.equal(input.version, '4');
-      accepted = true;
+      assert.equal(input.instructionsReadVersion, '2026-11-30');
+      accepted = true; guideRead = true;
     }
     if (input.action === 'launch') {
       assert.equal(input.step, 'Begin');
-      assert.ok(accepted);
+      assert.ok(accepted && guideRead);
       return failLaunch ? Response.json({ error: 'biosig_launch_unavailable' }, { status: 502 }) :
         Response.json({ redirect: 'https://sandbox.verifyexpress.com/example' });
     }
-    return Response.json({ acceptedAt: accepted ? '2026-11-30' : null, next: 'Begin', steps, lessons: null });
+    return Response.json({ acceptedAt: accepted ? '2026-11-30' : null, instructionsRequired: !guideRead, next: 'Begin', steps, lessons: null });
   };
   vm.runInNewContext(controller, { document, window, fetch, location: {
     assign: value => redirects.push(value), replace: value => redirects.push(value) } });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const load = async () => { window.dispatchEvent(new window.Event('pageshow')); await settle(); };
-  const agree = async checked => {
+  const agree = async (checked, readGuide = checked) => {
     document.getElementById('agree').checked = checked;
+    document.getElementById('guideAgree').checked = readGuide;
     document.getElementById('consent').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
   };
   return { document, calls, redirects, load, agree };
 }
 
-test('one explicit consent submit records agreement and then starts Begin', async () => {
+test('both explicit acknowledgments are required before Begin; watching the video is optional', async () => {
   const f = fixture(false);
   await f.load();
   assert.equal(f.document.getElementById('rules').hidden, false);
-  await f.agree(false);
+  assert.equal(f.document.querySelector('#biosigGuide ol').children.length, 3);
+  assert.equal(f.document.querySelector('#biosigGuide a[href*="vimeo.com"]').textContent, 'Watch the enrollment video (optional)');
+  assert.equal(f.document.querySelector('#consent button').disabled, true);
+  await f.agree(false, true);
+  await f.agree(true, false);
   assert.deepEqual(f.calls, ['status']);
   await f.agree(true);
   assert.deepEqual(f.calls, ['status', 'accept', 'launch']);
   assert.equal(f.redirects.length, 1);
+});
+
+test('a learner who already accepted the rules sees the guide on its own', async () => {
+  const f = fixture(true, false, null, false);
+  await f.load();
+  assert.equal(f.document.getElementById('rulesAcknowledgment').hidden, true);
+  assert.equal(f.document.getElementById('guideStep').hidden, false);
+  await f.agree(false, true);
+  assert.deepEqual(f.calls, ['status', 'accept', 'launch']);
 });
 
 test('old demonstration bookmarks lead other accounts to their assigned course, and guests to sign-in', async () => {

@@ -319,13 +319,23 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
   t.after(() => { globalThis.fetch = originalFetch; console.error = originalError; console.info = originalInfo; for (const name of names) { if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name]; } });
   const context = { enrollmentId, studentId: actor, courseId: NMLS, courseVersion: '2026.3', reviewRole: 'student_reviewer', revision: 0, runtime: null };
   let hosts = [], bsiAnswer = () => buildSsoResponseXml('Success', '100', 'None', 'https://sandbox.verifyexpress.com/app/draw?session=abc'), nmlsId = '1234567', sent = null;
-  let acceptedAt = null;
+  let acceptedAt = null, guideReadAt = null;
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   globalThis.fetch = async (url, options = {}) => {
     const target = new URL(url); hosts.push(target.host);
     if (target.host === 'sandbox.verifyexpress.com') { sent = target; return new Response(bsiAnswer(), { status: 200 }); }
     assert.equal(target.origin, db, `unexpected host ${target.host}`);
     if (target.pathname === '/auth/v1/user') return json({ id: actor, email: 'closed-reviewer@example.test' });
+    if (target.pathname === '/rest/v1/nmls_biosig_instruction_receipts') {
+      if (options.method === 'POST') {
+        const receipt = JSON.parse(options.body);
+        assert.equal(receipt.enrollment_id, enrollmentId); assert.equal(receipt.guide_version, '2026-11-30');
+        assert.equal(receipt.source_url, 'https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment');
+        guideReadAt = '2026-11-30T10:00:00Z'; return new Response(null, { status: 201 });
+      }
+      assert.equal(target.searchParams.get('enrollment_id'), 'eq.' + enrollmentId);
+      return json(guideReadAt ? [{ acknowledged_at: guideReadAt }] : []);
+    }
     if (target.pathname === '/rest/v1/nmls_course_rocs_receipts') {
       if (options.method === 'POST') {
         const consent = JSON.parse(options.body);
@@ -381,10 +391,15 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
       const response = await start(input);
       assert.equal(response.status, 409); assert.deepEqual(await response.json(), { error: 'nmls_rocs_required' });
     }
-    assert.equal(acceptedAt, null); assert.equal(table.rows.length, 0); assert.equal(hosts.includes('sandbox.verifyexpress.com'), false);
+    for (const readVersion of [undefined, true, 'older']) {
+      const response = await start({ enrollmentId, agreedToRocsVersion: '4', instructionsReadVersion: readVersion });
+      assert.equal(response.status, 409); assert.deepEqual(await response.json(), { error: 'biosig_instructions_required' });
+    }
+    assert.equal(acceptedAt, null); assert.equal(guideReadAt, null);
+    assert.equal(table.rows.length, 0); assert.equal(hosts.includes('sandbox.verifyexpress.com'), false);
   });
   await t.test('start: the server picks Begin, records a pending check and returns BSI\'s address', async () => {
-    hosts = []; const response = await start({ enrollmentId, agreedToRocsVersion: '4' }), body = await response.json();
+    hosts = []; const response = await start({ enrollmentId, agreedToRocsVersion: '4', instructionsReadVersion: '2026-11-30' }), body = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(body, { ready: false, redirect: 'https://sandbox.verifyexpress.com/app/draw?session=abc', checkpoint: { id: 'begin', d3: 'Begin', label: 'Identity verification before the course' } });
     assert.equal(sent.pathname, '/interface/standard/partner/SSOInbound.aspx');
@@ -477,8 +492,9 @@ test('the course page offers the real check only in biosig mode and decides noth
   assert.match(page, /\/api\/student\/nmls\/identity-check/);
   assert.match(page, /contact the NMLS help desk/);
   const enrollmentGuide = 'https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment';
-  assert.ok(html.includes(enrollmentGuide));
-  assert.doesNotMatch(page + html.replace(enrollmentGuide, ''), /contact (?:BioSig|BSI)|biosig-id\.com|verifyexpress/i, 'the first-time guide is the only vendor link');
+  assert.match(html, /<!-- BIOSIG_ENROLLMENT_GUIDE -->/);
+  assert.ok(read('public/statecourse/student/nmls-demo/index.html').includes(enrollmentGuide));
+  assert.doesNotMatch(page + html, /contact (?:BioSig|BSI)|verifyexpress/i, 'support stays with NMLS');
   assert.match(page, /body\.redirect\.startsWith\('https:\/\/'\)/);
   // No client-side "verified" flag, storage or simulated success exists.
   assert.doesNotMatch(page, /localStorage|sessionStorage|simulate|vs=|verified\s*=\s*true/i);

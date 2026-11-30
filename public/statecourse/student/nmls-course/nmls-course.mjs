@@ -49,9 +49,9 @@ export const COURSE_WORDING = Object.freeze({
 
 // Asks the server to start the BioSig-ID check that is owed. The server chooses the
 // checkpoint and returns where BSI wants the student sent; this page decides nothing.
-export async function startIdentityCheck(enrollmentId, inSession = false, fetcher = globalThis.fetch, agreedToRocsVersion) {
+export async function startIdentityCheck(enrollmentId, inSession = false, fetcher = globalThis.fetch, agreedToRocsVersion, instructionsReadVersion) {
   const response = await fetcher('/api/student/nmls/identity-check', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ enrollmentId, inSession, agreedToRocsVersion }), signal: AbortSignal.timeout(25000) });
+    headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ enrollmentId, inSession, agreedToRocsVersion, instructionsReadVersion }), signal: AbortSignal.timeout(25000) });
   return { status: response.status, body: await response.json().catch(() => ({})) };
 }
 
@@ -70,12 +70,15 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   // a checkpoint raised during a redraw would pause, redraw and raise itself forever.
   const pauseStudy = () => { if (pausing) return; pausing = true; try { workspace?.pause(); } finally { pausing = false; } };
   const step = id => sequence.find(item => item.id === id);
+  const needsAcknowledgment = () => (identity?.conductRequired === true && !el('courseRocsAgree').checked) ||
+    (identity?.instructionsRequired === true && !el('guideAgree').checked);
   // Real BioSig-ID mode. The panel only explains and sends the student to BSI; whether
   // the course continues is decided by the server after BSI's own callback.
   function showIdentity() {
     el('checkpointPanel').hidden = !identityOwed; el('courseBody').hidden = identityOwed;
     el('checkpointContinue').hidden = true; el('identityStart').hidden = !identityOwed;
     el('courseConduct').hidden = !identityOwed || identity?.conductRequired !== true;
+    el('courseGuide').hidden = !identityOwed || identity?.instructionsRequired !== true;
     if (!identityOwed) return;
     const due = identity?.due, failed = identity?.last?.status === 'failed';
     el('checkpointPosition').textContent = due?.d3 ? `BioSig-ID checkpoint: ${due.d3}` : 'BioSig-ID checkpoint';
@@ -83,19 +86,21 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
     el('checkpointBody').textContent = `${due?.label || 'Identity verification is required'}. You will be taken to BioSig-ID to confirm your identity and then returned to this course.`;
     el('checkpointStatus').textContent = identityNote || (identity?.available === false ? `Identity verification is not available right now, so the course cannot continue yet. ${HELP}`
       : failed ? `The last identity check was not successful. You can try again. ${HELP}` : HELP);
-    el('identityStart').disabled = launching || identity?.available === false ||
-      (identity?.conductRequired === true && !el('courseRocsAgree').checked);
+    el('identityStart').disabled = launching || identity?.available === false || needsAcknowledgment();
   }
   async function beginIdentity() {
-    if (launching || identity?.conductRequired && !el('courseRocsAgree').checked) return;
+    if (launching || needsAcknowledgment()) return;
     launching = true; identityNote = 'Contacting BioSig-ID…'; showIdentity();
     try {
       const version = identity?.conductRequired && el('courseRocsAgree').checked ? '4' : undefined;
-      const { status, body } = await identityTransport(enrollmentId, studiedHere, undefined, version);
+      const guide = identity?.instructionsRequired && el('guideAgree').checked ? el('guideAgree').value : undefined;
+      const { status, body } = await identityTransport(enrollmentId, studiedHere, undefined, version, guide);
       if (status === 200 && body.ready === true) { identityOwed = false; identityNote = ''; showIdentity(); workspace?.client.open(enrollmentId); return; }
       if (status === 200 && typeof body.redirect === 'string' && body.redirect.startsWith('https://')) { win.location.assign(body.redirect); return; }
       if (body.error === 'nmls_rocs_required') identity = { ...identity, conductRequired: true };
+      if (body.error === 'biosig_instructions_required') identity = { ...identity, instructionsRequired: true };
       identityNote = body.error === 'nmls_rocs_required' ? 'Read and accept the Rules of Conduct to continue.'
+        : body.error === 'biosig_instructions_required' ? 'Read and acknowledge the BioSig-ID first-time enrollment instructions to continue.'
         : body.error === 'nmls_id_required' ? 'Add your NMLS ID in My StateCourse first. BioSig-ID identifies you by that number.'
         : `Identity verification could not be started. You can try again. ${HELP}`;
     } catch { identityNote = `Identity verification could not be started. Check your connection and try again. ${HELP}`; }
@@ -135,7 +140,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
       if (review.checkpoints.identity !== undefined) {
         identity = review.checkpoints.identity;
         // Shown up front while lessons are in progress and the owed check is not yet passed.
-        identityOwed = Boolean(identity) && (identity.conductRequired || !identity.ready) && ['not_started', 'source', 'remediation'].includes(s.phase);
+        identityOwed = Boolean(identity) && (identity.conductRequired || identity.instructionsRequired || !identity.ready) && ['not_started', 'source', 'remediation'].includes(s.phase);
       }
       showIdentity(); return;
     }
@@ -157,6 +162,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   el('checkpointContinue').addEventListener('click', () => { queue.shift(); show(); });
   el('identityStart').addEventListener('click', beginIdentity);
   el('courseRocsAgree').addEventListener('change', showIdentity);
+  el('guideAgree').addEventListener('change', showIdentity);
   workspace = mountTrainingWorkspace({ document: doc, window: win, transport, wording: COURSE_WORDING,
     title: '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education', onView, beforePhaseAction, ...rest });
   return { workspace, pending: () => [...queue] };

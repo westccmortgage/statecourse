@@ -5,18 +5,33 @@ const messages = {
   biosig_launch_unavailable: 'BioSig-ID could not open this check. Your earlier checks are saved. Please try again.',
   nmls_training_gate_closed: 'Enrollment for this demonstration is temporarily unavailable.',
   rules_agreement_required: 'Read and accept the Rules of Conduct to begin.',
+  biosig_instructions_required: 'Read and acknowledge the BioSig-ID first-time enrollment instructions before starting Begin. Refresh this page to see them.',
 };
 let nextStep = null;
 let busy = false;
+let rulesRequired = true;
+let guideRequired = true;
+
+function updateConsentButton() {
+  el('consent').querySelector('button').disabled = busy ||
+    (rulesRequired && !el('agree').checked) || (guideRequired && !el('guideAgree').checked);
+}
 
 function show(data) {
   nextStep = data.next;
+  rulesRequired = !data.acceptedAt;
+  guideRequired = data.instructionsRequired === true;
   el('demoNote').hidden = false;
   const reader = el('ruleReader');
-  el('rules').hidden = !reader && Boolean(data.acceptedAt);
-  reader?.toggleAttribute('open', !data.acceptedAt);
-  el('consent').hidden = Boolean(data.acceptedAt);
-  el('checkpoints').hidden = !data.acceptedAt;
+  el('rules').hidden = false;
+  reader.toggleAttribute('open', rulesRequired);
+  el('rulesAcknowledgment').hidden = !rulesRequired;
+  el('agree').disabled = !rulesRequired;
+  el('guideStep').hidden = !guideRequired;
+  el('guideAgree').disabled = !guideRequired;
+  el('consent').hidden = !rulesRequired && !guideRequired;
+  el('checkpoints').hidden = rulesRequired || guideRequired;
+  updateConsentButton();
   el('status').textContent = data.acceptedAt ? 'Your Rules of Conduct acceptance is recorded.' : '';
   const done = data.steps.filter(step => step.verified).length;
   el('count').textContent = 'View checkpoints (' + done + ' of ' + data.steps.length + ' verified)';
@@ -26,7 +41,7 @@ function show(data) {
     if (step.name === nextStep) item.setAttribute('aria-current', 'step');
     return item;
   }));
-  el('launch').hidden = !nextStep || !data.acceptedAt;
+  el('launch').hidden = !nextStep || rulesRequired || guideRequired;
   if (nextStep) el('launch').textContent = 'Start BioSig-ID · ' + nextStep;
   el('lessonLink').hidden = !data.lessons;
   if (data.lessons) el('lessons').href = data.lessons;
@@ -57,7 +72,7 @@ async function perform(action, extra = {}) {
   try {
     let data = await requestStep(action, extra);
     if (!data) return;
-    if (action === 'accept' && data.acceptedAt && data.next === 'Begin') {
+    if (action === 'accept' && data.acceptedAt && data.instructionsRequired === false && data.next === 'Begin') {
       show(data);
       el('status').textContent = 'Opening BioSig-ID…';
       data = await requestStep('launch', { step: 'Begin' });
@@ -71,13 +86,17 @@ async function perform(action, extra = {}) {
   } finally {
     busy = false;
     el('launch').disabled = false;
-    el('consent').querySelector('button').disabled = false;
+    updateConsentButton();
   }
 }
 el('consent').addEventListener('submit', event => {
   event.preventDefault();
-  if (el('agree').checked) perform('accept', { agreed: true, version: '4' });
+  if ((rulesRequired && !el('agree').checked) || (guideRequired && !el('guideAgree').checked)) return;
+  perform('accept', { agreed: rulesRequired && el('agree').checked, version: '4',
+    instructionsReadVersion: guideRequired && el('guideAgree').checked ? el('guideAgree').value : undefined });
 });
+el('agree').addEventListener('change', updateConsentButton);
+el('guideAgree').addEventListener('change', updateConsentButton);
 el('launch').addEventListener('click', () => perform('launch', { step: nextStep }));
 el('retry').addEventListener('click', () => perform('status'));
 window.addEventListener('pageshow', () => perform('status'));

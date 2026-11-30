@@ -8,4 +8,7 @@ const target = 'dist/student/nmls-course/index.html';
 const template = readFileSync(target, 'utf8');
 const marker = '<!-- COURSE_ROCS_V4_TEXT -->';
 if (template.split(marker).length !== 2) throw Error('Missing course rules placement');
-writeFileSync(target, template.replace(marker, () => article));
+const guide = source.match(/<article id="biosigGuide"[^>]*>[\s\S]*?<\/article>/)?.[0];
+const guideMarker = '<!-- BIOSIG_ENROLLMENT_GUIDE -->';
+if (!guide || template.split(guideMarker).length !== 2) throw Error('Missing BioSig-ID enrollment instructions');
+writeFileSync(target, template.replace(marker, () => article).replace(guideMarker, () => guide));

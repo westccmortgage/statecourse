@@ -124,12 +124,16 @@ export function checkpointD3(checkpoint, { returning }) {
   return returning && ['middle_1', 'middle_2', 'final_exam'].includes(checkpoint) ? `Resuming-${base}` : base;
 }
 
+export function hasVerifiedBegin(rows) {
+  return rows.some(row => row.checkpoint === 'begin' && ['verified', 'consumed'].includes(row.status));
+}
+
 // For the course page: which check is owed, and how the last one ended.
 export async function identityStatus(context, { store, config }) {
   if (context?.reviewRole !== 'student_reviewer') return null;
   const { rows, passed } = await store.history(context.enrollmentId);
   const due = dueCheckpoint(context.runtime, passed), item = step(due);
   const last = rows[0] || null;
-  return { available: config.ready, due: { id: due, d3: item.d3, label: item.label }, ready: Boolean(store.usable(rows, due)),
+  return { available: config.ready, due: { id: due, d3: item.d3, label: item.label }, ready: Boolean(store.usable(rows, due)), beginVerified: hasVerifiedBegin(rows),
     last: last ? { checkpoint: last.checkpoint, status: last.status } : null };
 }

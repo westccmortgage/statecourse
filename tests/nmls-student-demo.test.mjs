@@ -5,15 +5,25 @@ import { biosigConfig } from '../config/nmls/biosig.mjs';
 import { NMLS_TRAINING_COURSE as course } from '../config/nmls-course-identity.mjs';
 import { mortgageCourseDestination } from '../netlify/functions/_lib/nmls-course-entry.mjs';
 
-function fixture(email) {
+function fixture(email, { rulesAccepted = false, successes = [] } = {}) {
   const student = { id: 'learner-1', email, email_confirmed_at: '2026-11-30', firstName: 'Test', lastName: 'Student' };
   const enrollment = { id: 'enrollment-1', student_id: student.id, course_id: course.id,
     course_version: course.version, status: 'active', enrollment_origin: 'training', compliance_credit_eligible: false };
-  let consent, pending;
-  const successes = [], launched = [];
+  let consent = rulesAccepted ? { accepted_at: '2026-11-29T19:00:00Z' } : null, pending;
+  const launched = [], acknowledgments = [];
   const deps = {
     enroll: async id => { assert.equal(id, student.id); return { enrollment }; },
     request: async (path, options) => {
+      if (path.startsWith('nmls_biosig_instruction_receipts?')) {
+        if (options?.method === 'POST') {
+          assert.equal(options.body.enrollment_id, enrollment.id);
+          assert.equal(options.body.guide_version, '2026-11-30');
+          acknowledgments.push({ acknowledged_at: '2026-11-30T19:00:00Z' });
+          return null;
+        }
+        assert.ok(path.includes('enrollment_id=eq.enrollment-1&guide_version=eq.2026-11-30'));
+        return acknowledgments;
+      }
       if (path === 'nmls_demo_runs?on_conflict=enrollment_id') {
         assert.equal(options.body.document_url, ROCS_URL);
         assert.equal(options.body.student_id, student.id);
@@ -37,7 +47,7 @@ function fixture(email) {
     challenges: { create: async row => { pending = row; return { id: 'test-reference' }; }, fail: async () => {} },
     launch: async (_config, args) => { launched.push(args); return 'https://sandbox.verifyexpress.com/test'; },
   };
-  return { call: input => studentDemo(student, input, deps), deps, enrollment, launched,
+  return { call: input => studentDemo(student, input, deps), deps, enrollment, launched, acknowledgments,
     answer: () => { assert.ok(pending); successes.push(pending.d3); pending = null; } };
 }
 
@@ -50,7 +60,8 @@ for (const email of ['eight_test_1@statecourse.com', 'eight_test_2@statecourse.c
     assert.equal(status.lessons, null);
     await assert.rejects(f.call({ action: 'launch', step: 'Begin' }), /rules_agreement_required/);
     await assert.rejects(f.call({ action: 'accept', agreed: false, version: '4' }), /rules_agreement_required/);
-    const accepted = await f.call({ action: 'accept', agreed: true, version: '4' });
+    await assert.rejects(f.call({ action: 'accept', agreed: true, version: '4' }), /biosig_instructions_required/);
+    const accepted = await f.call({ action: 'accept', agreed: true, version: '4', instructionsReadVersion: '2026-11-30' });
     assert.ok(accepted.acceptedAt);
     await f.call({ action: 'launch', step: 'FinalExam' });
     assert.equal(f.launched.length, 0);
@@ -65,6 +76,7 @@ for (const email of ['eight_test_1@statecourse.com', 'eight_test_2@statecourse.c
     assert.equal(end.next, null);
     assert.equal(end.steps.filter(step => step.verified).length, 8);
     assert.equal(f.launched.length, 8);
+    assert.equal(f.acknowledgments.length, 1);
   });
 }
 
@@ -76,10 +88,22 @@ test('enrollment ownership, course scope and a genuine configured vendor launch 
     await assert.rejects(f.call({ action: 'status' }), /course_access_unavailable/);
   }
   Object.assign(f.enrollment, original);
-  await f.call({ action: 'accept', version: '4', agreed: true });
+  await f.call({ action: 'accept', version: '4', agreed: true, instructionsReadVersion: '2026-11-30' });
   f.deps.mode = () => 'off';
   await assert.rejects(f.call({ action: 'launch', step: 'Begin' }), /biosig_not_configured/);
   assert.equal(f.launched.length, 0);
+});
+
+test('existing demo enrollments keep their progress without receiving a fabricated guide receipt', async () => {
+  const first = fixture('eight_test_1@statecourse.com', { rulesAccepted: true, successes: ['Begin'] });
+  assert.equal((await first.call({ action: 'status' })).instructionsRequired, false);
+  assert.ok((await first.call({ action: 'launch', step: 'Resuming' })).redirect);
+  assert.equal(first.acknowledgments.length, 0);
+  const second = fixture('eight_test_2@statecourse.com', { rulesAccepted: true });
+  await assert.rejects(second.call({ action: 'launch', step: 'Begin' }), /biosig_instructions_required/);
+  await second.call({ action: 'accept', instructionsReadVersion: '2026-11-30' });
+  await second.call({ action: 'accept', instructionsReadVersion: '2026-11-30' });
+  assert.equal(second.acknowledgments.length, 1);
 });
 
 test('ordinary and reviewer accounts cannot read, accept or launch demonstration steps', async () => {

@@ -11,6 +11,12 @@ use their assigned course. Open reviewers can inspect all 45 lessons directly.
 Closed reviewers follow the timed course and accept the V4 Rules of Conduct
 before their first BioSig check. The signed-in walkthrough by NMLS staff is pending.
 
+Both student routes present the first-time enrollment instructions under the
+rules. A separate checkbox records the guide revision, source URL and time for
+that enrollment. The video is optional. The first-time acknowledgment applies
+when starting Begin, including retries before the first successful check.
+[BioSig-ID enrollment instructions](https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment)
+
 ## School call email delivery verified — 2026-11-21
 
 Owner requested all school assistant messages at `info@statecourse.com`, without

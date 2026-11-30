@@ -9,6 +9,7 @@ import { biosigConfig } from '../../config/nmls/biosig.mjs';
 import { nmlsCheckpointMode } from '../../config/nmls/credit-review.mjs';
 import { mortgageCourseDestination } from './_lib/nmls-course-entry.mjs';
 import { courseConductAccepted } from './_lib/biosig/course-conduct.mjs';
+import { instructionsAcknowledged } from './_lib/biosig/enrollment-instructions.mjs';
 
 // The credit version of the national mortgage course, for NMLS reviewer accounts only.
 // It runs the same pinned course and the same saved progress as free training, and
@@ -53,7 +54,15 @@ export default async function handler(request: Request): Promise<Response> {
     const body = creditReviewPresentation(await withNmlsMedia(result.body));
     if (identity && body?.creditReview && (input as { operation?: string })?.operation === 'snapshot') {
       const check = await identityStatus(context, identity);
-      body.creditReview.checkpoints.identity = check && { ...check, conductRequired: !await courseConductAccepted(body.enrollmentId) };
+      if (check) {
+        const [conductAccepted, guideAcknowledged] = await Promise.all([
+          courseConductAccepted(body.enrollmentId),
+          check.beginVerified || instructionsAcknowledged(body.enrollmentId),
+        ]);
+        body.creditReview.checkpoints.identity = { ...check, conductRequired: !conductAccepted, instructionsRequired: !guideAcknowledged };
+      } else {
+        body.creditReview.checkpoints.identity = null;
+      }
     }
     return reply(result.status, body);
   } catch (error) {

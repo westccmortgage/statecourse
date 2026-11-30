@@ -4,7 +4,7 @@
 .demo section { margin-block: 2rem; }
 #ruleReader summary { cursor: pointer; }
 #ruleReader summary h2 { display: inline; font-size: 1.25rem; }
-#ruleReader form { margin-top: 1rem; }
+#consent { margin-top: 1rem; }
 .rocs-document { max-height: min(55vh, 30rem); overflow: auto; padding: 1rem clamp(1rem, 3vw, 2rem); background: white; border: 1px solid #d9d6d0; line-height: 1.6; overflow-wrap: anywhere; }
 .rocs-document:focus-visible { outline: 2px solid #334b68; outline-offset: 2px; }
 .rocs-document h3 { margin-top: 0; font-size: 1.25rem; }
