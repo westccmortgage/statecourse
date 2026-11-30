@@ -4,38 +4,142 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>Mortgage CE course demonstration | StateCourse</title>
   <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/national.css">
-  <link rel="stylesheet" href="/course-entry.css"><link rel="stylesheet" href="demo.css">
+  <link rel="stylesheet" href="/course-entry.css"><link rel="stylesheet" href="demo.css?v=20261130-inline">
 </head>
 <body>
 <header class="entry-header"><a class="national-brand" href="/">StateCourse</a><nav aria-label="Account"><a href="/student/">My Courses</a></nav></header>
 <main class="entry-shell demo">
-  <p class="overline">National mortgage education</p>
-  <h1>Mortgage CE course demonstration</h1>
-  <p>Use one student account for the course and all eight BioSig-ID checks. You can move between demonstration checkpoints without waiting for instructional hours. This demonstration awards no CE credit.</p>
+  <h1>Mortgage CE</h1>
+  <p class="demo-note">Course demonstration · No CE credit</p>
   <p id="status" role="status" aria-live="polite">Opening your course…</p>
   <p id="account" hidden><a href="/student/sign-in/?return_to=%2Fstudent%2Fnmls-demo%2F">Sign in</a> or <a href="/student/register/?return_to=%2Fstudent%2Fnmls-demo%2F">create a student account</a> to begin.</p>
-  <section id="rules" aria-labelledby="rulesTitle">
-    <h2 id="rulesTitle">NMLS Rules of Conduct</h2>
-    <p>Read the full Rules of Conduct for Students, version 4, before your first identity check.</p>
-    <object data="/student/nmls-demo/rules-v4.pdf" type="application/pdf" aria-label="NMLS Rules of Conduct, version 4">
-      <p>The official document opens using the link below.</p>
-    </object>
-    <p><a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf" target="_blank" rel="noopener">Open the official NMLS rules (PDF)</a></p>
-    <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">Read the BioSig-ID first-time enrollment instructions</a></p>
-    <form id="consent" hidden>
-      <label><input id="agree" type="checkbox" required> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label>
-      <button type="submit" class="cta-button">Accept and continue</button>
-    </form>
-  </section>
   <section id="checkpoints" hidden aria-labelledby="checksTitle">
-    <h2 id="checksTitle">BioSig-ID checkpoints</h2>
-    <p id="count"></p><ol id="steps"></ol>
+    <h2 id="checksTitle">Identity verification</h2>
     <button class="cta-button" type="button" id="launch" hidden>Start BioSig-ID</button>
     <p id="lessonLink" hidden><a id="lessons" href="/student/">Open the course lessons →</a></p>
+    <details class="checkpoint-history"><summary><span id="count">View all eight checkpoints</span></summary><ol id="steps"></ol></details>
     <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">BioSig-ID enrollment instructions</a> · <a href="/student/nmls-demo/rules-v4.pdf" target="_blank" rel="noopener">NMLS rules (PDF)</a></p>
+  </section>
+  <section id="rules" aria-labelledby="rulesTitle">
+    <details id="ruleReader" open>
+      <summary><h2 id="rulesTitle">NMLS Rules of Conduct</h2></summary>
+      <p>Read the full Rules of Conduct for Students, version 4, before your first identity check.</p>
+      <p><a href="https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/pdf/Rules_of_Conduct_for_NMLS_Education_V4.pdf" target="_blank" rel="noopener">Open the official NMLS rules (PDF)</a></p>
+      <!-- NMLS ROCS V4. Text in source order from the four-page official PDF. -->
+      <article id="rocsDocument" class="rocs-document" aria-labelledby="rocsDocumentTitle" tabindex="0">
+        <div class="rocs-page" role="group" aria-label="Page 1 of 4">
+          <h3 id="rocsDocumentTitle">Rules of Conduct for NMLS Approved Pre-Licensure (PE) and Continuing Education (CE) Courses</h3>
+          <p class="rocs-date">Updated March 20, 2024</p>
+          <p>The Secure and Fair Enforcement for Mortgage Licensing Act (SAFE ACT) requires that state-licensed MLO’s complete pre-licensing (PE) and continuing education (CE) courses as a condition to be licensed. The SAFE Act also requires that all education completed as a condition for state licensure be NMLS approved. Since 2009 NMLS has established course design, approval, and delivery standards which NMLS approved course providers are required to meet. To further ensure students meet the education requirements of the SAFE Act, NMLS has established Rules of Conduct (ROC). The ROC, which have been approved by the NMLS Mortgage Testing &amp; Education Board, and the NMLS Policy Committee, both of which are comprised of state regulators, are intended to stress that NMLS approved education be delivered and completed with integrity.</p>
+          <h4>Rules of Conduct</h4>
+          <p>NMLS approved course providers are not authorized by NMLS to grant exceptions to these rules and that I alone am responsible for my conduct under these rules. I also understand these rules are in addition to whatever applicable rules the course provider may have set.</p>
+          <p>Additionally, I understand that the course provider or others may report any alleged violations to NMLS. NMLS may conduct an investigation into alleged violations and may report alleged violations to the state(s) in which I am seeking licensure or maintain licenses, or to other states.</p>
+          <p>As an individual completing PE or CE I attest the course format I am being credit banked for has been entirely completed by myself alone and have met required below:</p>
+          <h5>Classroom (live)</h5>
+          <ul>
+            <li>Completed sign-in by providing my signature prior to the start of the course<ul>
+                <li>Provided government issued ID at time of sign-in of the course to verify identity</li>
+              </ul>
+            </li>
+            <li>Engaged with other students and instructor(s)</li>
+            <li>Returned from breaks and lunches on time as required</li>
+            <li>Participated and was engaged throughout the entire course</li>
+            <li>Properly completed the entire seat-time the SAFE Act required for the approved NMLS course in order to receive an end-of-course completion certificate</li>
+          </ul>
+          <h5>Classroom Equivalent (webinar)</h5>
+          <ul>
+            <li>Provided at the time of entering the webinar platform:<ul>
+                <li>Government issued ID</li>
+                <li>Knowledge-Based Authentication</li>
+              </ul>
+            </li>
+            <li>Returned from breaks and lunches on time as required</li>
+          </ul>
+          <p class="rocs-edition">ROC for NMLS Approved PE and CE Courses V4. Updated 03/20/2024.</p>
+        </div>
+        <div class="rocs-page" role="group" aria-label="Page 2 of 4">
+          <ul>
+            <li>Properly completed the entire seat-time the SAFE Act required for the approved NMLS course in order to receive an end-of-course completion certificate by the following means:<ul>
+                <li>Provided adequate camera access to ensure visibility for the entire duration of the course by enabling the proctor to ensure I was visible from the shoulders up</li>
+              </ul>
+            </li>
+            <li>Understand that if I fail to maintain camera presence for a period of greater than 10 minutes I will be removed from the class and not receive credit</li>
+            <li>Engaged and completed all course quizzes and case studies</li>
+            <li>Engaged and completed all polls</li>
+            <li>Understand at various times during the CEQ/webinar course, I will be required to authenticate my identity and engagement.</li>
+            <li>Engaged with other students and facilitators/instructor(s)</li>
+          </ul>
+          <h5>Online Instructor-Led (online with instructor)</h5>
+          <ul>
+            <li>Provided at the time of entering the Learning Management System (LMS):<ul>
+                <li>Personal identification requirements set forth by the provider</li>
+              </ul>
+            </li>
+            <li>Have not and will not divulge my login ID or password or login credentials to another individual for any online course</li>
+            <li>Used my own personal login information to complete the NMLS approved online course</li>
+            <li>Properly completed the entire seat-time the SAFE Act required for the approved NMLS course in order to receive an end-of-course completion certificate by the following means:</li>
+            <li>Engaged and completed all course quizzes and case studies</li>
+            <li>Engaged with other students and facilitators/instructor(s)</li>
+          </ul>
+          <h5>Online Self-Study (online without instructor)</h5>
+          <ul>
+            <li>Provided at the time of entering the Learning Management System (LMS):<ul>
+                <li>Personal identification requirements set forth by the provider</li>
+                <li>Used and authenticated my own personal login for BioSig to enter and complete the NMLS approved online course</li>
+              </ul>
+            </li>
+            <li>Have not and will not divulge my login ID or password or login credentials to another individual for any online course</li>
+            <li>Understand at various times during the online course, I will be required to authenticate my identity through a biometric system.</li>
+            <li>Properly completed the entire seat-time the SAFE Act required for the approved NMLS course in order to receive an end-of-course completion certificate by the following means:</li>
+            <li>Engaged with all the course content and completed all course quizzes and case studies</li>
+          </ul>
+          <p class="rocs-edition">ROC for NMLS Approved PE and CE Courses V4. Updated 03/20/2024.</p>
+        </div>
+        <div class="rocs-page" role="group" aria-label="Page 3 of 4">
+          <p>Additionally, I</p>
+          <ol>
+            <li>Attest that I am the person who I say I am and that all my course registration information is accurate.</li>
+            <li>Acknowledge that I am required to show a current government issued form of identification prior to class entry and that the name on the identification matches the name as it appears on this course registration.</li>
+            <li>Understand that the SAFE Act and state laws require me to spend a specific amount of time in specific subject areas. Accordingly, I will not attempt to circumvent the requirements of any NMLS approved course. I will not use or attempt to use any artificial intelligence and/or large language model chatbots and/or other assistance to complete any NMLS approved course.</li>
+            <li>Will not give or attempt to give assistance to any other person who is registered to take an NMLS approved pre-licensure or continuing education course.</li>
+            <li>Understand that the course provider has the right to dismiss anyone from class that creates a disturbance or interferes with the administration of the course or other students' learning, including, but not limited to cell phone/smart watch usage.</li>
+            <li>Acknowledge that any outside activities are prohibited while attending class and grounds for immediate removal from class.</li>
+            <li>Will not engage in any conduct that would be contrary to good character or reputation or engage in any behavior that would cause the public to believe that I would not operate in the mortgage loan business lawfully, honestly or fairly.</li>
+            <li>Will not engage in any conduct that is dishonest, fraudulent, or would adversely impact the integrity of the course(s) I am completing or the conditions for which I am seeking licensure or renewal of licensure.</li>
+            <li>Understand and acknowledge my responsibility to report any violations or misconduct involving any of the above ROC to the (MTEB).</li>
+            <li>Understand the CSBS Privacy Notice is applicable to these Rules of Conduct. The CSBS Privacy Notice can be found here: <a href="https://www.csbs.org/privacy-policy" target="_blank" rel="noopener">https://www.csbs.org/privacy-policy</a></li>
+          </ol>
+          <p class="rocs-edition">ROC for NMLS Approved PE and CE Courses V4. Updated 03/20/2024.</p>
+        </div>
+        <div class="rocs-page" role="group" aria-label="Page 4 of 4">
+          <p>By signing below, I understand the Rules of Conduct listed above, and that any violations to these rules will be subject to an investigation by the state(s) in which I am seeking licensure in or maintaining licenses in. The results of any investigation may subject me to disciplinary actions by the state(s) or the State Regulatory Registry (SRR), including but not limited to:</p>
+          <ul>
+            <li>Revocation, suspension, or denial of license</li>
+            <li>Disqualification from receiving class credit</li>
+            <li>Retraction of class credit</li>
+            <li>Fines</li>
+            <li>Additional education</li>
+          </ul>
+          <div class="rocs-paper-fields">
+            <span>Print Name:</span>
+            <span>Course Number(s):</span>
+            <span>Signature:</span>
+            <span>Date (mm/dd/yyyy):</span>
+            <span>Email:</span>
+            <span>NMLS ID#</span>
+          </div>
+          <p class="rocs-edition">ROC for NMLS Approved PE and CE Courses V4. Updated 03/20/2024.</p>
+        </div>
+      </article>
+      <p><a href="https://setup.biosig-id.com/portal/en/kb/articles/nmls-first-time-enrollment" target="_blank" rel="noopener">Read the BioSig-ID first-time enrollment instructions</a></p>
+      <form id="consent" hidden>
+        <label><input id="agree" type="checkbox" required> I have read and agree to the NMLS Rules of Conduct for Students, version 4.</label>
+        <button type="submit" class="cta-button">Accept and start BioSig-ID</button>
+      </form>
+    </details>
   </section>
   <button id="retry" hidden type="button">Check course status again</button>
 </main>
-<script type="module" src="demo.mjs"></script>
+<script type="module" src="demo.mjs?v=20261130-inline"></script>
 </body>
 </html>

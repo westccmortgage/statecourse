@@ -11,13 +11,15 @@ let busy = false;
 
 function show(data) {
   nextStep = data.next;
-  el('rules').hidden = Boolean(data.acceptedAt);
+  const reader = el('ruleReader');
+  el('rules').hidden = !reader && Boolean(data.acceptedAt);
+  reader?.toggleAttribute('open', !data.acceptedAt);
   el('consent').hidden = Boolean(data.acceptedAt);
   el('checkpoints').hidden = !data.acceptedAt;
   el('account').hidden = true;
   el('status').textContent = data.acceptedAt ? 'Your Rules of Conduct acceptance is recorded.' : '';
   const done = data.steps.filter(step => step.verified).length;
-  el('count').textContent = done + ' of ' + data.steps.length + ' checks verified.';
+  el('count').textContent = 'View checkpoints (' + done + ' of ' + data.steps.length + ' verified)';
   el('steps').replaceChildren(...data.steps.map(step => {
     const item = document.createElement('li');
     item.textContent = step.name + (step.verified ? ' — verified' : '');
@@ -30,6 +32,23 @@ function show(data) {
   if (data.lessons) el('lessons').href = data.lessons;
 }
 
+async function requestStep(action, extra) {
+  const response = await fetch('/api/student/nmls/demo', { method: 'POST', credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) });
+  if (response.status === 401) {
+    el('account').hidden = false;
+    el('rules').hidden = false;
+    el('ruleReader')?.setAttribute('open', '');
+    el('checkpoints').hidden = true;
+    el('consent').hidden = true;
+    el('status').textContent = '';
+    return null;
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(messages[data.error] || 'Your course could not be opened. Please try again.');
+  return data;
+}
+
 async function perform(action, extra = {}) {
   if (busy) return;
   busy = true;
@@ -37,18 +56,14 @@ async function perform(action, extra = {}) {
   el('consent').querySelector('button').disabled = true;
   el('retry').hidden = true;
   try {
-    const response = await fetch('/api/student/nmls/demo', { method: 'POST', credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) });
-    if (response.status === 401) {
-      el('account').hidden = false;
-      el('rules').hidden = false;
-      el('checkpoints').hidden = true;
-      el('consent').hidden = true;
-      el('status').textContent = '';
-      return;
+    let data = await requestStep(action, extra);
+    if (!data) return;
+    if (action === 'accept' && data.acceptedAt && data.next === 'Begin') {
+      show(data);
+      el('status').textContent = 'Opening BioSig-ID…';
+      data = await requestStep('launch', { step: 'Begin' });
+      if (!data) return;
     }
-    const data = await response.json();
-    if (!response.ok) throw new Error(messages[data.error] || 'Your course could not be opened. Please try again.');
     if (data.redirect) { location.assign(data.redirect); return; }
     show(data);
   } catch (error) {

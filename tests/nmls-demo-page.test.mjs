@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { parseHTML } from 'linkedom';
+
+const page = file => readFileSync(new URL('../public/statecourse/student/nmls-demo/' + file, import.meta.url), 'utf8');
+const html = page('index.html');
+const controller = page('demo.mjs');
+
+test('all four official ROCS V4 pages are readable in the initial HTML before agreement', () => {
+  const { document } = parseHTML(html);
+  const rules = document.querySelector('#rules');
+  assert.equal(rules.hidden, false);
+  assert.equal(document.getElementById('ruleReader').hasAttribute('open'), true);
+  assert.equal(rules.querySelector('object, iframe, embed'), null);
+  const pages = [...rules.querySelectorAll('#rocsDocument .rocs-page')];
+  // Normalized page text from the official PDF (SHA-256 571f651c690988c9b5e0c7c5c698a708604a66b43a500a7e9217d33214d3fc55).
+  // HTML list markers take the place of the printed bullet and number glyphs.
+  const expected = [
+    '26dc62ad78a505771d5c0b919dd3533c67a1ba408f33993ec9a9575d208e720f',
+    '9662a615eede979c65c0e3d2c8a5a8a63dddb1f48133f3bc0dbd0c2aabcebf82',
+    'afbdbfcc30a4ca155ebcbcb0530681ec2063d92c9e144025ea314c1ac80efff0',
+    '3378702e7ca72e06f8856c73d43927dec317173af31584dfcb785b0c205657ac',
+  ];
+  assert.deepEqual(pages.map(p => createHash('sha256').update(p.textContent.trim().replace(/\s+/g, ' ')).digest('hex')), expected);
+  assert.deepEqual([...rules.querySelectorAll('#rocsDocument, #consent')].map(el => el.id), ['rocsDocument', 'consent']);
+  assert.equal(rules.querySelectorAll('#rocsDocument ol > li').length, 10);
+});
+
+function fixture(acceptedInitially, failLaunch = false) {
+  const { document, window } = parseHTML(html);
+  const steps = [{ name: 'Begin', verified: false }];
+  const calls = [], redirects = [];
+  let accepted = acceptedInitially;
+  const fetch = async (_url, { body }) => {
+    const input = JSON.parse(body);
+    calls.push(input.action);
+    if (input.action === 'accept') {
+      assert.equal(input.agreed, true);
+      assert.equal(input.version, '4');
+      accepted = true;
+    }
+    if (input.action === 'launch') {
+      assert.equal(input.step, 'Begin');
+      assert.ok(accepted);
+      return failLaunch ? Response.json({ error: 'biosig_launch_unavailable' }, { status: 502 }) :
+        Response.json({ redirect: 'https://sandbox.verifyexpress.com/example' });
+    }
+    return Response.json({ acceptedAt: accepted ? '2026-11-30' : null, next: 'Begin', steps, lessons: null });
+  };
+  vm.runInNewContext(controller, { document, window, fetch, location: { assign: value => redirects.push(value) } });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const load = async () => { window.dispatchEvent(new window.Event('pageshow')); await settle(); };
+  const agree = async checked => {
+    document.getElementById('agree').checked = checked;
+    document.getElementById('consent').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+  };
+  return { document, calls, redirects, load, agree };
+}
+
+test('one explicit consent submit records agreement and then starts Begin', async () => {
+  const f = fixture(false);
+  await f.load();
+  await f.agree(false);
+  assert.deepEqual(f.calls, ['status']);
+  await f.agree(true);
+  assert.deepEqual(f.calls, ['status', 'accept', 'launch']);
+  assert.equal(f.redirects.length, 1);
+});
+
+test('returning students and a failed launch keep the current action accessible with the list folded', async () => {
+  const f = fixture(true);
+  await f.load();
+  assert.deepEqual(f.calls, ['status']);
+  assert.equal(f.document.getElementById('launch').hidden, false);
+  assert.equal(f.document.getElementById('ruleReader').hasAttribute('open'), false);
+  assert.equal(f.document.getElementById('rules').hidden, false, 'the accepted rules are still available to reread');
+  assert.equal(f.document.querySelector('#checkpoints details').hasAttribute('open'), false);
+  assert.ok(!f.document.querySelector('#checkpoints details').contains(f.document.getElementById('launch')));
+  const retry = fixture(false, true);
+  await retry.load();
+  await retry.agree(true);
+  assert.equal(retry.document.getElementById('consent').hidden, true);
+  assert.equal(retry.document.getElementById('launch').disabled, false);
+  assert.equal(retry.document.getElementById('launch').hidden, false);
+  assert.equal(retry.redirects.length, 0);
+});
