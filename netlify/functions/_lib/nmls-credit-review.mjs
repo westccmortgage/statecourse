@@ -1,4 +1,4 @@
-import { NMLS_CREDIT_REVIEW, NMLS_CREDIT_CHECKPOINTS, nmlsCheckpointMode } from '../../../config/nmls/credit-review.mjs';
+import { NMLS_CREDIT_REVIEW, NMLS_CREDIT_CHECKPOINTS, nmlsCheckpointMode, nmlsCourseVersion } from '../../../config/nmls/credit-review.mjs';
 
 const fail = (message, statusCode) => { throw Object.assign(new Error(message), { statusCode }); };
 
@@ -36,22 +36,30 @@ const courseWording = text => ({
 }[text] || text);
 
 // Wraps the database call the training service makes first on every request. A caller
-// whose enrollment is not a reviewer enrollment is refused there, before any further
-// read or write, so the course route cannot be used to relabel ordinary free training.
-export function reviewerOnlyRpc(callRpc) {
+// whose enrollment has no version of the course is refused there, before any further read
+// or write. Reviewer enrollments always have one; a student's own enrollment has the
+// closed version while student access is on (config/nmls/credit-review.mjs). The context
+// must name the role explicitly: a reply without one is refused, never read as a student.
+export function reviewerOnlyRpc(callRpc, env = process.env) {
   return async (name, args) => {
     const result = await callRpc(name, args);
-    if (name === 'nmls_training_context' && nmlsCreditReviewRole(result?.reviewRole) === null) fail('nmls_course_review_access_required', 403);
+    if (name === 'nmls_training_context' &&
+        (!result || !Object.hasOwn(result, 'reviewRole') || nmlsCourseVersion(result.reviewRole, env) === null)) fail('nmls_course_review_access_required', 403);
     return result;
   };
 }
 
 // Added to every course response. `mode` is "off", "placeholder" or "biosig". `connected`
-// says whether real BioSig-ID checks are in force for this response.
+// says whether real BioSig-ID checks are in force for this response. `audience` tells the
+// page whether to show the reviewer notice or the student one.
 export function creditReviewPresentation(body, env = process.env) {
   if (!body || typeof body !== 'object' || body.error) return body;
-  const role = nmlsCreditReviewRole(body.accessMode);
+  // The training service reports a student's own enrollment as accessMode "student".
+  const student = body.accessMode === 'student';
+  // Only the literal "student" is read as one: a missing access mode is refused.
+  const role = nmlsCourseVersion(student ? null : (body.accessMode ?? undefined), env);
   if (role === null) fail('nmls_course_review_access_required', 403);
   return { ...body, creditReview: { applicationId: NMLS_CREDIT_REVIEW.applicationId, title: NMLS_CREDIT_REVIEW.title, version: role,
+    audience: student ? 'student' : 'reviewer',
     checkpoints: { mode: nmlsCheckpointMode(env), connected: nmlsCheckpointMode(env) === 'biosig', sequence: NMLS_CREDIT_CHECKPOINTS } } };
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { dbRequest } from '../db.mjs';
-import { NMLS_CREDIT_CHECKPOINTS, NMLS_CREDIT_REVIEW } from '../../../../config/nmls/credit-review.mjs';
+import { NMLS_CREDIT_CHECKPOINTS, NMLS_CREDIT_REVIEW, nmlsCourseVersion } from '../../../../config/nmls/credit-review.mjs';
 
 // Which identity check a student owes, and the record that proves one was passed.
 // Enforced on the server: the course endpoint refuses to continue until BSI's own
@@ -10,6 +10,11 @@ const fail = (message, statusCode = 409) => { throw Object.assign(new Error(mess
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 const step = id => NMLS_CREDIT_CHECKPOINTS.find(item => item.id === id);
 const TABLE = 'nmls_identity_challenges';
+// Who takes the identity checks: everyone on the closed (student) version. That is the two
+// student reviewers and, while student access is on, a student's own enrollment. The open
+// version has no checkpoints. A context that does not name its role takes none here; the
+// course endpoint has already refused it.
+const takesChecks = context => Boolean(context) && Object.hasOwn(context, 'reviewRole') && nmlsCourseVersion(context.reviewRole) === 'closed';
 
 export const CHALLENGE_LIFETIME_MS = 20 * 60 * 1000;   // time to finish at BioSig-ID
 export const VERIFIED_LIFETIME_MS = 30 * 60 * 1000;    // time to use a passed check
@@ -90,7 +95,7 @@ export function createChallengeStore({ request = dbRequest, now = () => Date.now
   };
 }
 
-// Wraps the training service's database calls for the reviewers' course. The service
+// Wraps the training service's database calls for the course. The service
 // reads its context first and commits last; the identity requirement is settled between
 // the two, so a refused request writes nothing.
 export function identityGate(callRpc, input, { store, config }) {
@@ -98,7 +103,7 @@ export function identityGate(callRpc, input, { store, config }) {
   return async (name, args) => {
     if (name === 'nmls_training_context') { context = await callRpc(name, args); return context; }
     // Read-only reviewers never reach a write, and the open version has no checkpoints.
-    if (context?.reviewRole !== 'student_reviewer') return callRpc(name, args);
+    if (!takesChecks(context)) return callRpc(name, args);
     const { rows, passed } = await store.history(context.enrollmentId);
     const need = requirementFor(input, context.runtime, passed);
     if (need) {
@@ -125,7 +130,7 @@ export function hasVerifiedBegin(rows) {
 
 // For the course page: which check is owed, and how the last one ended.
 export async function identityStatus(context, { store, config }) {
-  if (context?.reviewRole !== 'student_reviewer') return null;
+  if (!takesChecks(context)) return null;
   const { rows, passed } = await store.history(context.enrollmentId);
   const due = dueCheckpoint(context.runtime, passed), item = step(due);
   const last = rows[0] || null;

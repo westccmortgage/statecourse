@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import handler, { config } from '../netlify/functions/student-nmls-course.mts';
 import { getNmlsReviewCourse } from '../netlify/functions/_lib/nmls-review-content.mjs';
 import { getNmlsDraftFinalDefinition } from '../lib/nmls-final-authoring-content.mjs';
-import { NMLS_CREDIT_CHECKPOINTS, NMLS_CREDIT_REVIEW, nmlsCheckpointMode } from '../config/nmls/credit-review.mjs';
+import { NMLS_CREDIT_CHECKPOINTS, NMLS_CREDIT_REVIEW, nmlsCheckpointMode, nmlsCourseStudentAccess, nmlsCourseVersion } from '../config/nmls/credit-review.mjs';
 import { creditReviewPresentation, isNmlsCreditReviewEnrollment, reviewerOnlyRpc } from '../netlify/functions/_lib/nmls-credit-review.mjs';
 import { portalSection, splitPortalEnrollments } from '../netlify/functions/_lib/portal-sections.mjs';
 import { checkpointsAfterModules, checkpointsBeforeFinal, checkpointsOnOpen, placeholderCopy } from '../public/statecourse/student/nmls-course/checkpoint-flow.mjs';
@@ -43,15 +43,37 @@ test('only a provisioned reviewer role on the NMLS course qualifies for the cred
   }
 });
 
-test('the course endpoint refuses a non-reviewer at the first database read', async () => {
-  for (const reviewRole of [null, undefined, 'owner']) {
+test('the course endpoint admits reviewers and students, and refuses anything else at the first database read', async () => {
+  const refused = error => error.message === 'nmls_course_review_access_required' && error.statusCode === 403;
+  for (const reviewRole of [undefined, 'owner', 'toString', '']) {
     const calls = [], rpc = reviewerOnlyRpc(async name => { calls.push(name); return { reviewRole }; });
-    await assert.rejects(() => rpc('nmls_training_context', {}), error => error.message === 'nmls_course_review_access_required' && error.statusCode === 403);
+    await assert.rejects(() => rpc('nmls_training_context', {}), refused);
     assert.deepEqual(calls, ['nmls_training_context']);
   }
-  const rpc = reviewerOnlyRpc(async () => ({ reviewRole: 'student_reviewer' }));
-  assert.deepEqual(await rpc('nmls_training_context', {}), { reviewRole: 'student_reviewer' });
-  assert.throws(() => creditReviewPresentation({ accessMode: 'student' }), /nmls_course_review_access_required/);
+  // A reply that does not name the role at all is never read as a student.
+  for (const reply of [{}, null]) await assert.rejects(() => reviewerOnlyRpc(async () => reply)('nmls_training_context', {}), refused);
+  for (const reviewRole of ['student_reviewer', 'regulator_reviewer', null]) {
+    const rpc = reviewerOnlyRpc(async () => ({ reviewRole }));
+    assert.deepEqual(await rpc('nmls_training_context', {}), { reviewRole });
+  }
+  // A student's own enrollment takes the closed (student) version; reviewers keep theirs.
+  assert.equal(nmlsCourseVersion(null), 'closed'); assert.equal(nmlsCourseVersion('student_reviewer'), 'closed');
+  assert.equal(nmlsCourseVersion('regulator_reviewer'), 'open');
+  for (const role of [undefined, 'owner', 'toString', 'student', '']) assert.equal(nmlsCourseVersion(role), null);
+  const student = creditReviewPresentation({ accessMode: 'student' }).creditReview;
+  assert.equal(student.version, 'closed'); assert.equal(student.audience, 'student');
+  assert.equal(creditReviewPresentation({ accessMode: 'student_reviewer' }).creditReview.audience, 'reviewer');
+  assert.equal(creditReviewPresentation({ accessMode: 'regulator_reviewer' }).creditReview.version, 'open');
+  for (const body of [{}, { accessMode: null }, { accessMode: 'owner' }]) assert.throws(() => creditReviewPresentation(body), /nmls_course_review_access_required/);
+
+  // One setting returns the course to reviewer accounts only.
+  const off = { NMLS_COURSE_STUDENT_ACCESS: 'off' };
+  assert.equal(nmlsCourseStudentAccess({}), true); assert.equal(nmlsCourseStudentAccess(off), false);
+  for (const value of ['', 'OFF', 'false', '0', 'on']) assert.equal(nmlsCourseStudentAccess({ NMLS_COURSE_STUDENT_ACCESS: value }), true, 'only the exact value "off" closes it');
+  assert.equal(nmlsCourseVersion(null, off), null); assert.equal(nmlsCourseVersion('student_reviewer', off), 'closed');
+  await assert.rejects(() => reviewerOnlyRpc(async () => ({ reviewRole: null }), off)('nmls_training_context', {}), refused);
+  assert.deepEqual(await reviewerOnlyRpc(async () => ({ reviewRole: 'student_reviewer' }), off)('nmls_training_context', {}), { reviewRole: 'student_reviewer' });
+  assert.throws(() => creditReviewPresentation({ accessMode: 'student' }, off), /nmls_course_review_access_required/);
 });
 
 test('checkpoints are off by default; only the two exact values turn anything on', () => {
@@ -124,12 +146,12 @@ test('profile forms: desktop rows are pinned and the mobile rule is unchanged', 
   assert.match(css, /@media\(max-width:760px\)\{[\s\S]*?\.profile-completion form\{grid-template-columns:1fr\}/);
 });
 
-test('course HTTP: a reviewer gets the course, an ordinary free-training student gets 403 and no write', async t => {
-  const originalFetch = globalThis.fetch, names = ['STATECOURSE_BASE_URL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'NMLS_CREDIT_CHECKPOINTS'];
+test('course HTTP: reviewers and students get the course; with student access off a student gets 403 and no write', async t => {
+  const originalFetch = globalThis.fetch, names = ['STATECOURSE_BASE_URL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'NMLS_CREDIT_CHECKPOINTS', 'NMLS_COURSE_STUDENT_ACCESS'];
   const before = Object.fromEntries(names.map(k => [k, process.env[k]]));
   const origin = 'https://course.test', api = `${origin}/api/student/nmls/course`;
   Object.assign(process.env, { STATECOURSE_BASE_URL: origin, SUPABASE_URL: 'https://course-db.invalid', SUPABASE_ANON_KEY: 'synthetic-anon', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' });
-  delete process.env.NMLS_CREDIT_CHECKPOINTS;
+  delete process.env.NMLS_CREDIT_CHECKPOINTS; delete process.env.NMLS_COURSE_STUDENT_ACCESS;
   t.after(() => { globalThis.fetch = originalFetch; for (const k of names) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; } });
   const actor = randomUUID(), enrollmentId = randomUUID(), user = { id: actor, email: 'reviewer@example.test' };
   const course = getNmlsReviewCourse('nmls-2026-national-comprehensive-private-review-v3'), definition = getNmlsDraftFinalDefinition(course.id);
@@ -150,14 +172,27 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
     headers: { origin, 'content-type': 'application/json', authorization: 'Bearer fixture' }, body: JSON.stringify(body) });
   assert.equal(config.path, '/api/student/nmls/course');
 
-  await t.test('ordinary free-training enrollment: refused before anything else is read or written', async () => {
-    calls = []; const response = await handler(request());
-    assert.equal(response.status, 403); assert.deepEqual(await response.json(), { error: 'nmls_course_review_access_required' });
-    assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
+  await t.test('student access off: a student\'s own enrollment is refused before anything else is read or written', async () => {
+    process.env.NMLS_COURSE_STUDENT_ACCESS = 'off';
+    try {
+      calls = []; const response = await handler(request());
+      assert.equal(response.status, 403); assert.deepEqual(await response.json(), { error: 'nmls_course_review_access_required' });
+      assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/students', '/rest/v1/rpc/nmls_apply_entry_receipt', '/rest/v1/rpc/nmls_training_context']);
+      calls = []; const write = await handler(request({ operation: 'teaching', command: { enrollmentId, eventId: randomUUID(), expectedRevision: 0, action: { kind: 'resume', sessionId: null } } }));
+      assert.equal(write.status, 403); assert.equal(calls.includes('/rest/v1/rpc/nmls_training_commit'), false);
+    } finally { delete process.env.NMLS_COURSE_STUDENT_ACCESS; }
   });
-  await t.test('a write from an ordinary enrollment is refused the same way, and never committed', async () => {
-    calls = []; const response = await handler(request({ operation: 'teaching', command: { enrollmentId, eventId: randomUUID(), expectedRevision: 0, action: { kind: 'resume', sessionId: null } } }));
-    assert.equal(response.status, 403); assert.equal(calls.includes('/rest/v1/rpc/nmls_training_commit'), false);
+  await t.test('a student\'s own enrollment: the student version of the course, and still no credit', async () => {
+    calls = []; const response = await handler(request()), body = await response.json();
+    assert.equal(response.status, 200); assert.equal(body.accessMode, 'student'); assert.equal(body.readOnly, false);
+    assert.equal(body.progress.modules.flatMap(m => m.units).length, 45);
+    assert.equal(body.creditReview.version, 'closed'); assert.equal(body.creditReview.audience, 'student');
+    assert.equal(body.creditReview.title, '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education');
+    assert.deepEqual(body.creditReview.checkpoints.sequence.map(step => step.id), NMLS_CREDIT_CHECKPOINTS.map(step => step.id));
+    // Opening the course to a student changes who may take it, never what it can issue.
+    assert.equal(body.creditIssuanceAllowed, false); assert.equal(body.nmlsCreditEligible, false); assert.equal(body.courseCompletionIssued, false);
+    assert.doesNotMatch(JSON.stringify(body), /correctChoice|definitionDigest|"answers"|"runtime"|synthetic-service/);
+    assert.equal(calls.includes('/rest/v1/rpc/nmls_training_commit'), false, 'reading the course writes nothing');
   });
   await t.test('closed (student) reviewer: the course, with checkpoints described and switched off', async () => {
     snapshot.reviewRole = 'student_reviewer'; calls = [];
@@ -167,6 +202,7 @@ test('course HTTP: a reviewer gets the course, an ordinary free-training student
     assert.deepEqual(body.creditReview.checkpoints.sequence.map(step => step.id), NMLS_CREDIT_CHECKPOINTS.map(step => step.id));
     assert.equal(body.creditReview.checkpoints.mode, 'off'); assert.equal(body.creditReview.checkpoints.connected, false);
     assert.equal(body.creditReview.title, '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education'); assert.equal(body.creditReview.version, 'closed');
+    assert.equal(body.creditReview.audience, 'reviewer');
     // The credit version changes labels only: it still cannot issue credit.
     assert.equal(body.creditIssuanceAllowed, false); assert.equal(body.nmlsCreditEligible, false); assert.equal(body.courseCompletionIssued, false);
     assert.doesNotMatch(JSON.stringify(body), /correctChoice|definitionDigest|"answers"|"runtime"|synthetic-service/);

@@ -325,15 +325,37 @@ test('the course endpoint gate: no commit without a fresh passed check, and one 
   const open = identityGate(async name => name === 'nmls_training_context' ? { enrollmentId, reviewRole: 'regulator_reviewer' } : 'ok', resume, { store, config });
   await open('nmls_training_context', {}); assert.equal(await open('anything', {}), 'ok');
   assert.equal(await identityStatus({ reviewRole: 'regulator_reviewer' }, { store, config }), null);
+
+  // A student's own enrollment (no reviewer role) is held to exactly the same checks.
+  const own = fakeTable(), ownStore = createChallengeStore({ request: own.request }), ownId = randomUUID(), ownCalls = [];
+  const ownContext = { enrollmentId: ownId, reviewRole: null, runtime: null };
+  const ownRpc = async name => { ownCalls.push(name); return name === 'nmls_training_context' ? ownContext : { committed: true }; };
+  const ownAttempt = async (input = resume) => { const rpc = identityGate(ownRpc, input, { store: ownStore, config }); await rpc('nmls_training_context', {}); return rpc('nmls_training_commit', {}); };
+  await assert.rejects(ownAttempt, error => error.message === 'nmls_identity_check_required' && error.statusCode === 409);
+  assert.equal(ownCalls.includes('nmls_training_commit'), false, 'a student cannot start lessons before Begin is verified');
+  assert.deepEqual((await identityStatus(ownContext, { store: ownStore, config })).due, { id: 'begin', d3: 'Begin', label: 'Identity verification before the course' });
+  const ownBegin = await ownStore.create({ enrollmentId: ownId, studentId, checkpoint: 'begin', uid: 'StateCourse-002' });
+  await ownStore.answer(ownBegin.id, { uid: 'StateCourse-002', verified: true });
+  assert.deepEqual(await ownAttempt(), { committed: true });
+  await assert.rejects(ownAttempt, /nmls_identity_check_required/, 'one verified check opens one return to study');
+  ownContext.runtime = { phase: 'source', source: { passedModuleIds: ['F01', 'F02', 'F03'], status: 'active' } };
+  await assert.rejects(() => ownAttempt({ operation: 'teaching', command: { action: { kind: 'open_unit' } } }), /nmls_identity_check_required/, 'Middle#1 stops a student too');
+  assert.equal((await identityStatus(ownContext, { store: ownStore, config })).due.d3, 'Middle#1');
+  // A context that does not name its role is not gated here; the course endpoint has already refused it.
+  assert.equal(await identityStatus({ enrollmentId: ownId }, { store: ownStore, config }), null);
+  // With student access off the gate is not what refuses a student: the course endpoint is.
+  const kept = process.env.NMLS_COURSE_STUDENT_ACCESS; process.env.NMLS_COURSE_STUDENT_ACCESS = 'off';
+  try { assert.equal(await identityStatus(ownContext, { store: ownStore, config }), null); }
+  finally { if (kept === undefined) delete process.env.NMLS_COURSE_STUDENT_ACCESS; else process.env.NMLS_COURSE_STUDENT_ACCESS = kept; }
 });
 
 test('HTTP: start a check, then BSI\'s simulated success and failure callbacks', async t => {
-  const names = ['STATECOURSE_BASE_URL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'NMLS_CREDIT_CHECKPOINTS', 'BIOSIG_REVIEWER_UIDS', 'BIOSIG_TEST_UID_FORMAT', 'BIOSIG_PARTNER', 'BIOSIG_INBOUND_URL', ...Object.keys(SAMPLE)];
+  const names = ['STATECOURSE_BASE_URL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'NMLS_CREDIT_CHECKPOINTS', 'NMLS_COURSE_STUDENT_ACCESS', 'BIOSIG_REVIEWER_UIDS', 'BIOSIG_TEST_UID_FORMAT', 'BIOSIG_PARTNER', 'BIOSIG_INBOUND_URL', ...Object.keys(SAMPLE)];
   const before = Object.fromEntries(names.map(name => [name, process.env[name]])), originalFetch = globalThis.fetch, originalError = console.error;
   const origin = 'https://statecourse.test', db = 'https://biosig-db.invalid';
   const actor = randomUUID(), enrollmentId = randomUUID(), table = fakeTable(), logged = [];
   Object.assign(process.env, { STATECOURSE_BASE_URL: origin, SUPABASE_URL: db, SUPABASE_ANON_KEY: 'synthetic-anon', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service', ...SAMPLE });
-  delete process.env.NMLS_CREDIT_CHECKPOINTS; delete process.env.BIOSIG_REVIEWER_UIDS;
+  delete process.env.NMLS_CREDIT_CHECKPOINTS; delete process.env.BIOSIG_REVIEWER_UIDS; delete process.env.NMLS_COURSE_STUDENT_ACCESS;
   const originalInfo = console.info; console.info = (...parts) => logged.push(JSON.stringify(parts));
   console.error = (...parts) => logged.push(JSON.stringify(parts));
   t.after(() => { globalThis.fetch = originalFetch; console.error = originalError; console.info = originalInfo; for (const name of names) { if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name]; } });
@@ -389,7 +411,13 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
     assert.equal((await start({ enrollmentId }, { origin: 'https://elsewhere.test' })).status, 403);
     assert.equal((await start({ enrollmentId: 'x' })).status, 400);
     context.reviewRole = null; hosts = [];
-    assert.equal((await start()).status, 403, 'an ordinary free-training enrollment cannot start a check');
+    process.env.NMLS_COURSE_STUDENT_ACCESS = 'off';
+    assert.equal((await start()).status, 403, 'with student access off, a student\'s own enrollment cannot start a check');
+    delete process.env.NMLS_COURSE_STUDENT_ACCESS;
+    const unread = await start();
+    assert.equal(unread.status, 428, 'a student must first accept the rules and read the instructions');
+    assert.deepEqual(await unread.json(), { error: 'nmls_instructions_required' });
+    context.reviewRole = 'owner'; assert.equal((await start()).status, 403, 'an unknown role has no course');
     context.reviewRole = 'regulator_reviewer'; assert.equal((await start()).status, 403, 'the open version has no checks');
     context.reviewRole = 'student_reviewer';
     assert.equal(hosts.includes('sandbox.verifyexpress.com'), false); assert.equal(table.rows.length, 0);
@@ -491,6 +519,26 @@ test('HTTP: start a check, then BSI\'s simulated success and failure callbacks',
     await start({ enrollmentId, inSession: true }); const again = table.rows.at(-1);
     assert.equal(parseSsoResponseXml(await (await callback(`vs=True&uid=1405133000000001&${CHALLENGE_ARGUMENT}=${again.id}`)).text()).status, 'Success');
     delete process.env.BIOSIG_TEST_UID_FORMAT; process.env.BIOSIG_PARTNER = SAMPLE.BIOSIG_PARTNER; context.runtime = null;
+  });
+  await t.test('a student\'s own enrollment takes the same checks under a provider-marked identifier', async () => {
+    context.reviewRole = null; table.rows.length = 0; hosts = [];
+    bsiAnswer = () => buildSsoResponseXml('Success', '100', 'None', 'https://sandbox.verifyexpress.com/app/draw?session=student');
+    const response = await start(), body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(body, { ready: false, redirect: 'https://sandbox.verifyexpress.com/app/draw?session=student', checkpoint: { id: 'begin', d3: 'Begin', label: 'Identity verification before the course' } });
+    const keyed = decryptCallbackArgs(ready(), sent.searchParams.get('args'));
+    assert.match(keyed.uid, /^StateCourse-\d{3}$/, 'never the real-looking NMLS ID in the profile');
+    assert.notEqual(keyed.uid, nmlsId); assert.equal(table.rows.at(-1).uid, keyed.uid);
+    assert.equal(keyed.d3, 'Begin'); assert.equal(keyed.d2, '109386'); assert.equal(keyed.d5, '8'); assert.equal(keyed.ls, 'NMLS#1405133');
+    // BSI's own callback is still the only thing that passes the check.
+    const row = table.rows.at(-1); assert.equal(row.status, 'pending');
+    const failed = await callback(`vs=False&uid=${keyed.uid}&${CHALLENGE_ARGUMENT}=${row.id}`);
+    assert.equal(parseSsoResponseXml(await failed.text()).status, 'Failure'); assert.equal(table.rows.at(-1).status, 'failed');
+    await start(); const retry = table.rows.at(-1);
+    const passed = await callback(`vs=True&uid=${keyed.uid}&${CHALLENGE_ARGUMENT}=${retry.id}`);
+    assert.deepEqual(parseSsoResponseXml(await passed.text()), { status: 'Success', code: '100', message: 'None', redirect: `${origin}/student/nmls-course/?enrollment_id=${enrollmentId}` });
+    assert.equal(table.rows.at(-1).status, 'verified');
+    context.reviewRole = 'student_reviewer';
   });
   await t.test('reviewer accounts use the identifier assigned to them', async () => {
     process.env.BIOSIG_REVIEWER_UIDS = `${actor}=reviewer2`; table.rows.length = 0;
