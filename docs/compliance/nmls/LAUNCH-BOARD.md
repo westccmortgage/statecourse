@@ -2,9 +2,10 @@
 
 # NMLS Launch Board
 
-## Student access to the course — November 30, 2026 (branch only, not deployed)
+## Student access to the course — November 30, 2026 (deployed, signed-in run pending)
 
-Branch `claude/nmls-course-student-access`, based on main `0bd498e`. Owner instruction of
+Merged to main as `6cbc5df` (pull request 34) and deployed to production on 2026-11-30
+at the owner's instruction. Owner instruction of
 2026-11-30: the course must work for any newly created student account, not only for the
 provisioned reviewer accounts, so BSI and NMLS see an ordinary student's route.
 
@@ -29,9 +30,14 @@ provisioned reviewer accounts, so BSI and NMLS see an ordinary student's route.
 
 Not changed, and still open: free practice (`/student/nmls-training/`) still runs the
 same enrollment without identity checks, so it is not yet a closed door for a credit
-course; that must be settled before any credit enrollment is sold. Verified by tests
-only (73 NMLS and student test files, one pre-existing environment failure). No signed-in
-production run has been made on this branch.
+course; that must be settled before any credit enrollment is sold.
+
+Verified: `bash site/build.sh` locally and Netlify's own build of the branch; 78 NMLS,
+student and entry test files (1029 tests, 0 failures); after deploy, the production site
+serves the new course script and the course, identity-check and callback endpoints
+answer as before for an unauthenticated caller. **Not verified:** a signed-in production
+run by a new student account from registration through the first BioSig-ID check. That
+needs the owner's sign-in and BioSig-ID signature and is the next step.
 
 ## NMLS reviewer access and BioSig demonstration — November 30, 2026
 
