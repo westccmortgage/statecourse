@@ -2,6 +2,39 @@
 
 # NMLS Launch Board
 
+## SAFE PE (20-hour, OIL): private runtime reconciled onto current main — December 1, 2026
+
+**SOURCE INTEGRATED ON A BRANCH / NOT DEPLOYED / DISABLED / NONCREDIT.** Branch
+`integration/pe-oil-20261201` merges PR 24 (`codex/pe03-private-cohort-acceptance-20261001`,
+stacked on PR 23) into main as of `00fd768`. It carries the 25-unit teaching workbench
+(initial submission, distinct peer response, assigned-instructor feedback, immutable learner
+revision), the protected final (50 items, 25-question forms, 18/25), the OIL scheduled-delivery
+policy (fourteen-day window, break and daily limits as draft provider choices), onboarding and
+readiness (ROCS presentation/acceptance, identity evidence), and the staff roster-setup page.
+
+Verified locally on the merged tree: `bash site/build.sh` passes; full `tests/*.test.mjs`
+run shows 2,940 passing and the same 19 failing identities as main `00fd768` (none new).
+The protected bank is not present under `dist/`.
+
+Resolution choices: main keeps its current public site, navigation, staff-auth test, Stripe
+runtime test, build smoke script, dependency manifest and Node setting. The public PE
+free-practice page from PR 23 is deferred; its two generator/header tests are skipped with a
+stated reason. The diff against main is additive (132 files, +23,022 −5).
+
+Admin console read-back on production the same day: the program list contains only
+`nmls-ce-2026-national-training`; the Course video pipeline holds one asset in total (a
+California lesson, 0 of 13 release conditions) and no PE video.
+
+Still open before any PE filing claim or learner access: the three draft SQL files under
+`database/drafts/` are not applied to the hosted database; `STATECOURSE_PE_COURSE_ENABLED`,
+`STATECOURSE_PE_FINAL_ENABLED` and `STATECOURSE_PE03_COHORT_ENABLED` are unset; PE readiness is
+not yet connected to the live ROCS V4 receipts and BioSig-ID checkpoints built for the CE
+course; no roster, named delivery instructor or schedule exists; every table hard-codes
+credit, certificate and banking eligibility to false; SME review (in progress), representative
+timing, provider-policy adoption and NMLS course approval are unestablished. BSI stated on
+2026-11-30 that its accepted `d5` range is 1-12 hours; the value to send for a 20-hour course
+is unverified and must be confirmed with BSI.
+
 ## BioSig-ID launch verified live in the course — November 30, 2026
 
 The real course BioSig-ID launch now reaches BSI's draw page end to end. A student's
