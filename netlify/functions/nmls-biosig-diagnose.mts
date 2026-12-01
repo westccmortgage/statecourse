@@ -25,6 +25,7 @@ export default async function handler(request: Request): Promise<Response> {
     if (!OWNER(email)) return reply(404, { error: 'not_found' });
     const bsi = biosigConfig();
     if (!bsi.ready) return reply(200, { ready: false, missing: bsi.missing });
+    const envInfo = { environment: bsi.environment, inboundHost: (() => { try { return new URL(bsi.inboundUrl).host; } catch { return ''; } })(), keySize: bsi.keySize, testUidFormat: bsi.testUidFormat };
 
     const input = await request.json().catch(() => ({})) as Record<string, string>;
     const now = new Date();
@@ -47,7 +48,7 @@ export default async function handler(request: Request): Promise<Response> {
     try { response = await fetch(buildInboundUrl(bsi, args), { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(15000) }); bodyText = await response.text(); }
     catch (e) { return reply(200, { sent: f, fetchError: String((e as Error)?.message || e) }); }
     const sso = parseSsoResponseXml(bodyText);
-    return reply(200, { sent: { as: f.as, d2: f.d2, d3: f.d3, d4: f.d4, d5: f.d5, uid: f.uid }, httpStatus: response.status,
+    return reply(200, { env: envInfo, sent: { as: f.as, d2: f.d2, d3: f.d3, d4: f.d4, d5: f.d5, uid: f.uid }, httpStatus: response.status,
       sso: { status: sso.status, code: sso.code, message: sso.message, redirectHost: safeHost(sso.redirect) } });
   } catch (error) {
     return reply(200, { error: String((error as Error)?.message || error) });
