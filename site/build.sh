@@ -159,3 +159,8 @@ node --test tests/no-answer-key-published.test.mjs
 # Virginia's secure final bank lives in virginia/assessments and is never copied. Prove it.
 ! grep -rlq 'secure-final-bank' dist
 ! test -e dist/content/curriculum/secure-final-bank-t01-t13.md
+
+# Generate from the finished public pages so new states and course pages stay discoverable.
+node scripts/generate-sitemap.mjs dist
+test -s dist/sitemap.xml
+test -f dist/robots.txt
