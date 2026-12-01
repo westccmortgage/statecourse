@@ -2,6 +2,37 @@
 
 # NMLS Launch Board
 
+## BioSig-ID launch verified live in the course — November 30, 2026
+
+The real course BioSig-ID launch now reaches BSI's draw page end to end. A student's
+own enrollment and the reviewer accounts both go through `/api/student/nmls/identity-check`,
+which returns 200 with a redirect to `sandbox.verifyexpress.com` at checkpoint Begin.
+Verified in a live owner session on production: status 200, redirect host
+sandbox.verifyexpress.com, no error.
+
+Two defects were fixed on StateCourse's side to get here (both deployed):
+- `readBiosigCourse` supplied the course title and application id from the pinned course
+  but not the hours, so when the `regulatory_course_versions` row was absent or carried no
+  `required_hours`, every launch failed as `biosig_course_configuration_invalid`
+  ("This course has been misconfigured"). It now falls back `required_hours` to the pinned
+  8 hours. Commit on main.
+- Student access: a newly created student account enters the real course (not only the
+  provisioned reviewer accounts). `NMLS_COURSE_STUDENT_ACCESS=off` reverts to reviewers
+  only.
+
+The remaining blocker was on BSI's side: the sandbox rejected `d5` (course hours) for every
+value with SSO_RESPONSE code 402. Diagnosed with a temporary owner-only probe (since
+removed): BSI decrypted the request, validated other fields in order, and rejected only
+`d5`; empty `d5` returned code 400. Ron confirmed on 2026-11-30 20:21 PT that a sandbox
+setting was forcing the d5 validation error; he cleared it. Accepted range is 1-12 hours;
+our `d5=8` (converted from the stored `8.00`) is within it. No change to StateCourse's
+course record was needed. After his fix the live launch succeeds (above).
+
+Still pending: the owner's recorded run from registration through the BioSig draw, for
+BSI/NMLS (Rachel asked for the in-course instructions and the pre-launch screens before
+issuing production credentials). The per-module and final checkpoints appear at 150/250/400
+real minutes of study.
+
 ## Student access to the course — November 30, 2026 (deployed, signed-in run pending)
 
 Merged to main as `6cbc5df` (pull request 34) and deployed to production on 2026-11-30
