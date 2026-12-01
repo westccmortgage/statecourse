@@ -96,6 +96,7 @@ test -f dist/student/pe-readiness/readiness.mjs
 test -f dist/student/pe-readiness/readiness.css
 test -f dist/admin/pe-course-setup/index.html
 test -f dist/admin/pe-course-setup/setup.mjs
+test -f dist/student/pe-course/live-room.mjs
 ! test -d dist/nmls
 ! test -d dist/content/nmls
 test -f dist/student/course/index.html

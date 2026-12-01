@@ -25,7 +25,7 @@ Admin console read-back on production the same day: the program list contains on
 `nmls-ce-2026-national-training`; the Course video pipeline holds one asset in total (a
 California lesson, 0 of 13 release conditions) and no PE video.
 
-Still open before any PE filing claim or learner access: the three draft SQL files under
+Still open before any PE filing claim or learner access: the four draft SQL files under
 `database/drafts/` are not applied to the hosted database; `STATECOURSE_PE_COURSE_ENABLED`,
 `STATECOURSE_PE_FINAL_ENABLED` and `STATECOURSE_PE03_COHORT_ENABLED` are unset; no ROCS V4
 document is registered for the PE roster flow; no roster, named delivery instructor or schedule
@@ -54,8 +54,14 @@ same pages should confirm before this is relied on in a filing.
   yet chosen.
 - ROCS V4 (4.7.1): click-through in the LMS at the start of each offering, agreement log kept
   five years. The PE runtime has presentation and acceptance records; no document is registered.
-- 4.1 LMS list, items not yet demonstrated by the PE runtime: (n) real-time conversation between
-  instructor and students. The runtime's exchange is asynchronous and threaded (m) only.
+- 4.1 (n) real-time conversation between instructor and students: **SOURCE PRESENT / LOCAL PASS /
+  NOT DEPLOYED.** A live text room was added on 2026-12-01 (`database/drafts/pe-course-live-room.sql`,
+  `/api/student/pe-live`, `/api/admin/pe-live`, section on the course page). It admits only active
+  roster learners who have passed course entry and the assigned instructor with an active staff
+  binding, only inside the course window, keeps messages as an immutable record and awards no
+  time or credit. Eight tests pass on embedded PostgreSQL and a DOM; removing the readiness or the
+  window rule makes the matching test fail. Not exercised with hosted accounts or a real browser.
+  The threaded exchange (m) remains the teaching workbench.
   Quizzes in more than one format (c), progress indicator (g), module locking (i), review of
   completed modules (j) and progress reports (f) need a line-by-line check against the runtime.
 - 4.5: NMLS may require a technical evaluation during a live offering, after conditional
