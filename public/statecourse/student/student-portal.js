@@ -21,7 +21,7 @@ const nmlsIdentitySubmit = document.querySelector("#nmlsIdentitySubmit");
 /* One sentence per refusal the server can return, so a learner is told what to change
    rather than that something went wrong. Keys match config/nmls/student-identifier.mjs. */
 const NMLS_ID_MESSAGES = {
-  nmls_id_empty: "Enter your NMLS ID, or leave this section if you do not have one yet.",
+  nmls_id_empty: "Enter your NMLS ID. Mortgage education is reported to NMLS under this number.",
   nmls_id_not_digits: "An NMLS ID is digits only. Remove any letters, spaces or punctuation.",
   nmls_id_too_long: "That is longer than any NMLS ID. Check the number on your NMLS record.",
 };
