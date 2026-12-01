@@ -11,6 +11,10 @@ export const NMLS_CREDIT_REVIEW = Object.freeze({
   courseId: NMLS_TRAINING_COURSE.id,
   applicationId: '109386',
   title: '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education',
+  // Approved clock hours, the BioSig-ID d5 value. This is an 8-hour SAFE Comprehensive
+  // course (migration 025 sets required_hours=8). Used as the d5 fallback when the
+  // regulatory_course_versions row is absent or carries no hours.
+  hours: 8,
   route: '/student/nmls-course/',
   // NMLS asks for one "open" version (free navigation) and two "closed" versions (the
   // student experience). These are the two reviewer roles the database already enforces.

@@ -7,7 +7,7 @@ import BioSigInterfaceHelper from '../netlify/functions/_lib/biosig/interface-he
 import { BIOSIG_REQUIRED, biosigConfig, nmlsBiosigCourseFields } from '../config/nmls/biosig.mjs';
 import { resolveBiosigUid } from '../netlify/functions/_lib/biosig/identifier.mjs';
 import { buildInboundUrl, buildNmlsArgumentString, buildSsoResponseXml, CHALLENGE_ARGUMENT, decryptCallbackArgs, parseSsoResponseXml,
-  requestBiosigRedirect, validationSucceeded } from '../netlify/functions/_lib/biosig/sso.mjs';
+  readBiosigCourse, requestBiosigRedirect, validationSucceeded } from '../netlify/functions/_lib/biosig/sso.mjs';
 import { checkpointD3, createChallengeStore, dueCheckpoint, dueStudyCheckpoint, identityGate, identityStatus, requirementFor,
   CHALLENGE_LIFETIME_MS, VERIFIED_LIFETIME_MS } from '../netlify/functions/_lib/biosig/checkpoints.mjs';
 import identityHandler, { config as identityConfig } from '../netlify/functions/student-nmls-identity.mts';
@@ -20,6 +20,28 @@ const SAMPLE = { BIOSIG_SYSTEM_ID: 'SID', BIOSIG_CUSTOMER_ID: 'CID', BIOSIG_SHAR
 const ready = (extra = {}) => biosigConfig({ ...SAMPLE, ...extra });
 const courseMetadata = { title: '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education', application_id: '109386', required_hours: '8.00' };
 const NMLS = 'nmls-ce-2026-comprehensive-8';
+
+test('readBiosigCourse supplies the NMLS course fields even when the catalog row is thin', async () => {
+  // request returns PostgREST's array; readBiosigCourse takes its first row.
+  const ask = rows => readBiosigCourse(NMLS, '2026.3', async () => rows);
+  // The regulatory_course_versions row for this course carries no BioSig title or
+  // application id, and may carry no hours or be absent entirely. The known NMLS course
+  // must still build a valid request (d5=8, the application id as d2), never "misconfigured".
+  for (const rows of [[], [{ required_hours: null, approval_number: null, title: null, application_id: null }],
+                      [{ required_hours: 8 }], [{ required_hours: '8.00' }]]) {
+    const meta = await ask(rows);
+    const fields = nmlsBiosigCourseFields(new Date('2026-06-01T00:00:00Z'), meta);
+    assert.equal(fields.d5, '8'); assert.equal(fields.d2, '109386');
+    assert.equal(fields.d4, '8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education');
+  }
+  // A real catalog row still wins over the fallback.
+  const real = await ask([{ required_hours: 7, approval_number: '55555', title: '7 Hour SAFE Core', application_id: '99999' }]);
+  const f = nmlsBiosigCourseFields(new Date('2026-06-01T00:00:00Z'), real);
+  assert.equal(f.d5, '7'); assert.equal(f.d2, '55555'); assert.equal(f.d4, '7 Hour SAFE Core');
+  // An unknown course has no fallback, so a thin row is still rejected as misconfigured.
+  await assert.rejects(() => readBiosigCourse('some-other-course', '1.0', async () => []),
+    error => error.message === 'biosig_course_configuration_invalid');
+});
 
 test("the helper reproduces BSI's own sample byte for byte", () => {
   const helper = new BioSigInterfaceHelper(SAMPLE.BIOSIG_PASS, SAMPLE.BIOSIG_SALT);

@@ -24,9 +24,13 @@ export async function readBiosigCourse(courseId, version, request = dbRequest) {
   const scope = 'course_id=eq.' + encodeURIComponent(courseId) + '&version=eq.' + encodeURIComponent(version);
   const [row] = await request('regulatory_course_versions?' + scope +
     '&select=required_hours,approval_number,title:configuration->>biosig_title,application_id:configuration->>nmls_application_id&limit=1');
-  // This existing catalog version predates the optional BioSig title and application fields.
+  // This existing catalog version predates the optional BioSig title and application
+  // fields, and its regulatory_course_versions row may be absent or carry no hours. The
+  // pinned course supplies the title, the application number and the approved hours (d5)
+  // so a known course always builds a valid request instead of reporting "misconfigured".
   const pinned = courseId === NMLS_TRAINING_COURSE.id && version === NMLS_TRAINING_COURSE.version ? NMLS_CREDIT_REVIEW : null;
-  const metadata = { ...row, title: row?.title || pinned?.title, application_id: row?.application_id || pinned?.applicationId };
+  const metadata = { ...row, required_hours: row?.required_hours ?? pinned?.hours,
+    title: row?.title || pinned?.title, application_id: row?.application_id || pinned?.applicationId };
   nmlsBiosigCourseFields(new Date(), metadata);
   return metadata;
 }
