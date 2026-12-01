@@ -25,7 +25,7 @@ Admin console read-back on production the same day: the program list contains on
 `nmls-ce-2026-national-training`; the Course video pipeline holds one asset in total (a
 California lesson, 0 of 13 release conditions) and no PE video.
 
-Still open before any PE filing claim or learner access: the four draft SQL files under
+Still open before any PE filing claim or learner access: the five draft SQL files under
 `database/drafts/` are not applied to the hosted database; `STATECOURSE_PE_COURSE_ENABLED`,
 `STATECOURSE_PE_FINAL_ENABLED` and `STATECOURSE_PE03_COHORT_ENABLED` are unset; no ROCS V4
 document is registered for the PE roster flow; no roster, named delivery instructor or schedule
@@ -54,16 +54,26 @@ same pages should confirm before this is relied on in a filing.
   yet chosen.
 - ROCS V4 (4.7.1): click-through in the LMS at the start of each offering, agreement log kept
   five years. The PE runtime has presentation and acceptance records; no document is registered.
-- 4.1 (n) real-time conversation between instructor and students: **SOURCE PRESENT / LOCAL PASS /
-  NOT DEPLOYED.** A live text room was added on 2026-12-01 (`database/drafts/pe-course-live-room.sql`,
-  `/api/student/pe-live`, `/api/admin/pe-live`, section on the course page). It admits only active
-  roster learners who have passed course entry and the assigned instructor with an active staff
-  binding, only inside the course window, keeps messages as an immutable record and awards no
-  time or credit. Eight tests pass on embedded PostgreSQL and a DOM; removing the readiness or the
-  window rule makes the matching test fail. Not exercised with hosted accounts or a real browser.
-  The threaded exchange (m) remains the teaching workbench.
-  Quizzes in more than one format (c), progress indicator (g), module locking (i), review of
-  completed modules (j) and progress reports (f) need a line-by-line check against the runtime.
+- Interaction design decision by the owner, 2026-12-01: no learner-to-learner channel and no live
+  sessions. Basis recorded: the owner and two other licensees each completed a different approved
+  20-hour course in 2026 that consisted of video and quizzes with no contact with other learners
+  (owner's account; the course rooms have not been inspected by this project yet), and providers'
+  public catalog pages describe 20-hour OIL courses as pre-recorded video with fixed 3 to 14 day
+  tracks and instructor-graded assignments. The specification text (4.2, 4.4) still states
+  instructor-to-student and student-to-student interaction, and the format policy names
+  synchronous or asynchronous activities. **VERIFY** against an actual approved course room and,
+  before filing, with NMLS staff.
+- "Ask your instructor": **SOURCE PRESENT / LOCAL PASS / NOT DEPLOYED.** Private written thread
+  between one learner and the assigned instructor (`database/drafts/pe-course-questions.sql`,
+  `/api/student/pe-question`, `/api/admin/pe-question`, section on the course page). A learner
+  receives only their own thread; the instructor receives all threads; records are immutable and
+  award no time or credit. Seven tests pass on embedded PostgreSQL and a DOM; removing the
+  per-learner filter makes the privacy test fail. No instructor notification exists yet.
+- Live text room (4.1 n): source kept but off the course page and behind a second switch,
+  `STATECOURSE_PE_LIVE_ROOM_ENABLED`, because it lets learners read each other.
+- The 25-unit peer-response and revision workbench from PR 24 no longer matches the decided
+  design and is to be reduced to video, quizzes, a small number of instructor-reviewed
+  assignments and the final. Not yet changed.
 - 4.5: NMLS may require a technical evaluation during a live offering, after conditional
   approval and together with the 4.3.9 time study, using a student login and an instructor or
   administrative login.

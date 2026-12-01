@@ -11,7 +11,8 @@ import { executePeLive } from './nmls-pe-live-service.mjs';
 export function createPeLiveHandler(role, deps = {}) {
   const authenticate = deps.authenticate || (role === 'student' ? requireStudentSession : async event => (await requireStaff(event, ['instructor'])).auth);
   const callRpc = deps.rpc || rpc;
-  const enabled = deps.enabled || (() => process.env.STATECOURSE_PE_COURSE_ENABLED === 'true');
+  // The live room lets learners read each other. It needs its own switch in addition to the course flag.
+  const enabled = deps.enabled || (() => process.env.STATECOURSE_PE_COURSE_ENABLED === 'true' && process.env.STATECOURSE_PE_LIVE_ROOM_ENABLED === 'true');
   const origin = deps.sameOrigin || requireSameOrigin;
   return async request => {
     const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store, private', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' });
