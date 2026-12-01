@@ -27,13 +27,40 @@ California lesson, 0 of 13 release conditions) and no PE video.
 
 Still open before any PE filing claim or learner access: the three draft SQL files under
 `database/drafts/` are not applied to the hosted database; `STATECOURSE_PE_COURSE_ENABLED`,
-`STATECOURSE_PE_FINAL_ENABLED` and `STATECOURSE_PE03_COHORT_ENABLED` are unset; PE readiness is
-not yet connected to the live ROCS V4 receipts and BioSig-ID checkpoints built for the CE
-course; no roster, named delivery instructor or schedule exists; every table hard-codes
-credit, certificate and banking eligibility to false; SME review (in progress), representative
-timing, provider-policy adoption and NMLS course approval are unestablished. BSI stated on
-2026-11-30 that its accepted `d5` range is 1-12 hours; the value to send for a 20-hour course
-is unverified and must be confirmed with BSI.
+`STATECOURSE_PE_FINAL_ENABLED` and `STATECOURSE_PE03_COHORT_ENABLED` are unset; no ROCS V4
+document is registered for the PE roster flow; no roster, named delivery instructor or schedule
+exists; every table hard-codes credit, certificate and banking eligibility to false; the learner
+page still carries development/noncredit wording; SME review (in progress), representative
+timing, provider-policy adoption and NMLS course approval are unestablished.
+
+### Identity and LMS requirements for OIL, read from the Functional Specification v17 on 2026-12-01
+
+Source pages (NMLS Functional Specifications for All NMLS Approved Courses, version 17):
+[Section 4 overview](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_OILreqs.html),
+[4.1](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_oil_genCourseSetup.html),
+[4.5](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_OILtechEvalFinalCourseApproval.html),
+[4.6](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_OILspecialTech.html),
+[4.7](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_OIL_ROCS.html),
+[Section 1](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_genReqs.html),
+[Section 5](https://mortgage.nationwidelicensingsystem.org/knowledge/Products/nmls/pubs/nmlsEdFuncSpec/education/funcSpec/maps/topics/nmlsFS_OSS_genReq.html).
+The pages were read through an automated page reader, not by a person; a human read of the
+same pages should confirm before this is relied on in a filing.
+
+- BioSig-ID: Section 5.6 states the requirement for OSS courses. Sections 1 and 4 (4.1-4.7) do
+  not name BioSig-ID or biometric authentication. For OIL, 4.1 asks for user-ID/password login
+  and a "personal identification requirement" without naming a method. Reading recorded here:
+  BioSig-ID is not a stated OIL requirement; the provider must define and apply its own
+  identification method. **VERIFY** with NMLS staff before filing; the provider's method is not
+  yet chosen.
+- ROCS V4 (4.7.1): click-through in the LMS at the start of each offering, agreement log kept
+  five years. The PE runtime has presentation and acceptance records; no document is registered.
+- 4.1 LMS list, items not yet demonstrated by the PE runtime: (n) real-time conversation between
+  instructor and students. The runtime's exchange is asynchronous and threaded (m) only.
+  Quizzes in more than one format (c), progress indicator (g), module locking (i), review of
+  completed modules (j) and progress reports (f) need a line-by-line check against the runtime.
+- 4.5: NMLS may require a technical evaluation during a live offering, after conditional
+  approval and together with the 4.3.9 time study, using a student login and an instructor or
+  administrative login.
 
 ## BioSig-ID launch verified live in the course — November 30, 2026
 
