@@ -49,7 +49,7 @@ test('course page: the student notice, and the BioSig-ID instructions before eac
     return { el, click, enrollment, launched };
   }
 
-  await t.test('a student before the first check: instructions open, directly above the launch button', async () => {
+  await t.test('a student before the first check: instructions shown in full, directly above the launch button', async () => {
     const page = await open({ reviewRole: null, check: { due: begin, beginVerified: false } });
     assert.equal(page.el('courseAudience').textContent, 'NMLS course');
     assert.equal(page.el('courseVersion').textContent, 'Student version');
@@ -58,7 +58,9 @@ test('course page: the student notice, and the BioSig-ID instructions before eac
     assert.equal(page.el('checkpointPanel').hidden, false); assert.equal(page.el('courseBody').hidden, true, 'no lesson is shown before the check');
     assert.equal(page.el('checkpointPosition').textContent, 'BioSig-ID checkpoint: Begin');
     assert.match(page.el('checkpointBody').textContent, /You will be taken to BioSig-ID to confirm your identity and then returned to this course\./);
-    assert.equal(page.el('courseGuide').hidden, false); assert.equal(page.el('courseGuide').hasAttribute('open'), true);
+    assert.equal(page.el('courseGuide').hidden, false);
+    assert.equal(page.el('courseGuide').tagName, 'SECTION', 'instructions are a plain visible block, not a collapsible');
+    assert.equal(page.el('courseGuide').querySelector('summary'), null, 'the full help text is never hidden behind a disclosure carrot');
     assert.equal(page.el('identityHelp').hidden, false, 'help points to the NMLS help desk');
     // The rules and the instructions were accepted before entry; nothing is asked twice here.
     assert.equal(page.el('courseConduct').hidden, true); assert.equal(page.el('courseGuideAcknowledgment').hidden, true);
@@ -68,11 +70,12 @@ test('course page: the student notice, and the BioSig-ID instructions before eac
     assert.deepEqual(page.launched, [page.enrollment, 'https://sandbox.verifyexpress.com/app/draw'], 'the page only asks the server and follows its address');
   });
 
-  await t.test('a student at a later check: the same panel, instructions folded but still on the page', async () => {
+  await t.test('a student at a later check: the same panel, instructions still shown in full on the page', async () => {
     const page = await open({ reviewRole: null, check: { due: resuming, beginVerified: true } });
     assert.equal(page.el('checkpointPanel').hidden, false);
     assert.equal(page.el('checkpointPosition').textContent, 'BioSig-ID checkpoint: Resuming');
-    assert.equal(page.el('courseGuide').hidden, false); assert.equal(page.el('courseGuide').hasAttribute('open'), false);
+    assert.equal(page.el('courseGuide').hidden, false, 'instructions stay fully visible at every later check, never folded');
+    assert.equal(page.el('courseGuide').querySelector('summary'), null, 'no disclosure carrot at later checks either');
     assert.equal(page.el('identityStart').hidden, false);
   });
 
@@ -81,7 +84,7 @@ test('course page: the student notice, and the BioSig-ID instructions before eac
     assert.equal(page.el('courseAudience').textContent, 'NMLS reviewer access');
     assert.equal(page.el('courseStatusLine').textContent, 'Course application 109386, submitted for NMLS review.');
     assert.equal(page.el('courseFooterNote').textContent, 'Reviewer access for course application 109386.');
-    assert.equal(page.el('courseGuide').hasAttribute('open'), true); assert.equal(page.el('identityStart').hidden, false);
+    assert.equal(page.el('courseGuide').hidden, false); assert.equal(page.el('identityStart').hidden, false);
   });
 
   await t.test('the open review version has no identity step', async () => {

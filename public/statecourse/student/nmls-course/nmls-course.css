@@ -1,3 +1,7 @@
 .checkpoint-panel { max-width: 46rem; margin: 2rem auto; }
 .checkpoint-status { border-left: 4px solid currentColor; padding: .5rem .9rem; font-weight: 600; }
 #checkpointList { margin: .4rem 0 0; padding-left: 1.2rem; }
+.course-guide { margin: 1rem 0; }
+.course-guide #biosigGuide ol { padding-inline-start: 1.5rem; }
+.course-guide #biosigGuide ol ol { margin-top: .4rem; }
+.course-guide #biosigGuide > p:last-child { color: #50585e; font-size: .95em; }

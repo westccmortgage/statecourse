@@ -104,6 +104,7 @@ footer { display:flex; justify-content:space-between; gap:20px; min-height:68px;
 .registration-intro > p:last-child { max-width:610px; margin:17px auto 0; color:#50585e; font-size:17px; line-height:1.65; }
 .registration-card { padding:38px 42px 34px; border:1px solid #cec5b7; border-top:5px solid var(--navy); background:var(--surface); box-shadow:0 16px 45px rgba(33,38,41,.06); }
 #studentRegister { display:grid; gap:22px; }
+#studentRegister[hidden] { display:none; }
 .name-row { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
 .form-field { min-width:0; }
 .form-field label { display:block; margin-bottom:8px; color:var(--navy); font-size:13px; font-weight:750; letter-spacing:.01em; }

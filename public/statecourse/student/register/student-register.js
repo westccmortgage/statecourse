@@ -166,6 +166,8 @@ form.addEventListener("submit", async (event) => {
     if (!response.ok) throw Object.assign(new Error(data.error || "registration_failed"),{status:response.status});
     fields.password.value = "";
     fields.passwordConfirm.value = "";
+    submitButton.disabled = false;
+    submitButton.textContent = "Create My Account";
     if (!data.confirmationRequired) {
       location.replace(returnTo);
       return;

@@ -65,7 +65,6 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   let mode = 'off', sequence = [], queue = [], opened = false, passedBefore = null, finalCleared = false, workspace = null;
   let identity = null, identityOwed = false, identityNote = '', enrollmentId = null, pausing = false;
   let launching = false;
-  let guideWasOpen;
   // True once study has actually run on this page. A checkpoint reached after that is part
   // of the sitting; one met on arrival is a return, which BSI is told as "Resuming-…".
   let studiedHere = false;
@@ -82,17 +81,12 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
     el('checkpointContinue').hidden = true; el('identityStart').hidden = !identityOwed;
     el('courseConduct').hidden = !identityOwed || identity?.conductRequired !== true;
     const needsGuide = identity?.instructionsRequired === true;
-    // Until the first check has been verified the student is about to create a BioSig-ID
-    // password, so the first-time enrollment instructions are shown open, directly above
-    // the button that launches BioSig-ID. At every later check they stay on the page,
-    // folded, one click away.
-    const guideOpen = needsGuide || (identity?.due?.id === 'begin' && identity?.beginVerified !== true);
+    // The BioSig-ID first-time enrollment instructions are shown in full, directly above
+    // the button that launches BioSig-ID, whenever an identity checkpoint is on screen.
+    // They are never folded behind a disclosure control (NMLS/BSI requirement: the full
+    // help-article text must be visible on one screen, not hidden behind a drop-down).
     el('courseGuide').hidden = !identityOwed;
     el('courseGuideAcknowledgment').hidden = !identityOwed || !needsGuide;
-    if (guideOpen !== guideWasOpen) {
-      el('courseGuide').toggleAttribute('open', guideOpen);
-      guideWasOpen = guideOpen;
-    }
     el('identityHelp').hidden = !identityOwed || !el('courseContact').hidden;
     if (!identityOwed) return;
     const due = identity?.due, failed = identity?.last?.status === 'failed';
