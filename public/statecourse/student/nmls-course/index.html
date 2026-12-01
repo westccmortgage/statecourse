@@ -14,7 +14,7 @@
     <a class="brand" href="/student/"><img src="/favicon.svg" width="32" height="36" alt=""><span>StateCourse<small>Learning workspace</small></span></a>
     <nav aria-label="Account"><a href="/student/">My StateCourse</a><button id="signOut" type="button">Sign out</button></nav>
   </header>
-  <div class="review-notice"><strong>NMLS reviewer access · <span id="courseVersion">Course review</span></strong><span>Course application 109386, submitted for NMLS review.</span></div>
+  <div class="review-notice"><strong><span id="courseAudience">NMLS course</span> · <span id="courseVersion">Loading</span></strong><span id="courseStatusLine">Course application 109386, submitted for NMLS review.</span></div>
   <main id="main" tabindex="-1">
     <div class="study-heading"><div><a href="/student/">← My courses</a><h1 id="courseTitle">8 Hour SAFE Comprehensive: 2026 Mortgage Continuing Education</h1></div><button id="pauseTraining" class="secondary" type="button" hidden>Pause course</button></div>
     <div class="sync-bar"><p id="syncStatus" role="status">Loading your saved course…</p><button id="retryCommand" type="button" hidden>Retry safely</button><button id="reloadTraining" class="secondary" type="button" hidden>Reload saved progress</button><a id="studySignIn" href="/student/sign-in/" hidden>Sign in again</a></div>
@@ -58,8 +58,8 @@
     </div>
     <noscript><p>JavaScript is required to load the course and save progress.</p></noscript>
   </main>
-  <footer>StateCourse LLC · NMLS Course Provider ID 1405133 · Reviewer access for course application 109386.</footer>
-  <script type="module" src="./nmls-course.mjs?v=20261130-support2"></script>
+  <footer>StateCourse LLC · NMLS Course Provider ID 1405133 · <span id="courseFooterNote">Course application 109386.</span></footer>
+  <script type="module" src="./nmls-course.mjs?v=20261130-student1"></script>
 <script type="module" src="../course/blocks/course-video.mjs"></script>
 </body>
 </html>

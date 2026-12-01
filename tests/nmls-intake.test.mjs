@@ -146,12 +146,21 @@ test('mortgage entry uses the verified account and an assigned reviewer enrollme
     request: async () => [{ id: 'old', status: 'withdrawn' }] }), '/student/');
   const enrollment = {id:'enrollment-1',student_id:'owner',course_id:course.id,course_version:course.version,
     enrollment_origin:'training',compliance_credit_eligible:false,status:'active'};
-  for (const email of ['eight_test_1@statecourse.com','eight_test_2@statecourse.com']) {
-    assert.equal(await mortgageCourseDestination(user(email),{request:async()=>[],enroll:async()=>({enrollment})}),
-      '/student/nmls-training/?enrollment_id=enrollment-1');
-  }
-  assert.equal(await mortgageCourseDestination({ ...user('regular@example.test'), id: enrollment.student_id }, {
-    request: async () => [], enroll: async () => ({ enrollment }) }), '/student/nmls-training/?enrollment_id=enrollment-1');
+  // A student's own enrollment opens the course itself: the same route the student
+  // reviewers use, with the Rules of Conduct, BioSig-ID checks and timed lessons.
+  const kept = process.env.NMLS_COURSE_STUDENT_ACCESS; delete process.env.NMLS_COURSE_STUDENT_ACCESS;
+  try {
+    for (const email of ['eight_test_1@statecourse.com','eight_test_2@statecourse.com','regular@example.test']) {
+      for (const row of [enrollment, { ...enrollment, review_role: null }]) {
+        assert.equal(await mortgageCourseDestination(user(email),{request:async()=>[],enroll:async()=>({enrollment:row})}),
+          '/student/nmls-course/?enrollment_id=enrollment-1');
+      }
+    }
+    // Switched off, the same enrollment opens free practice, as before.
+    process.env.NMLS_COURSE_STUDENT_ACCESS = 'off';
+    assert.equal(await mortgageCourseDestination({ ...user('regular@example.test'), id: enrollment.student_id }, {
+      request: async () => [], enroll: async () => ({ enrollment }) }), '/student/nmls-training/?enrollment_id=enrollment-1');
+  } finally { if (kept === undefined) delete process.env.NMLS_COURSE_STUDENT_ACCESS; else process.env.NMLS_COURSE_STUDENT_ACCESS = kept; }
 });
 
 test('scoped password signup, login and Google authorization reject a missing receipt before contacting Auth', async t => {

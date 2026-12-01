@@ -7,9 +7,9 @@ import { checkpointD3, createChallengeStore, dueCheckpoint } from './_lib/biosig
 import { buildNmlsArgumentString, readBiosigCourse, requestBiosigRedirect, vendorRefusalCode } from './_lib/biosig/sso.mjs';
 import { resolveBiosigUid } from './_lib/biosig/identifier.mjs';
 import { biosigConfig } from '../../config/nmls/biosig.mjs';
-import { NMLS_CREDIT_CHECKPOINTS, nmlsCheckpointMode } from '../../config/nmls/credit-review.mjs';
+import { NMLS_CREDIT_CHECKPOINTS, nmlsCheckpointMode, nmlsCourseVersion } from '../../config/nmls/credit-review.mjs';
 
-// Starts one BioSig-ID identity check for the reviewers' credit course and returns the
+// Starts one BioSig-ID identity check for the course and returns the
 // address BSI wants the student sent to. The server decides which checkpoint is owed;
 // the browser supplies only the enrollment. Passing the check is recorded solely by
 // BSI's own callback (biosig-callback.mts), never by this endpoint or by the page.
@@ -41,7 +41,8 @@ export default async function handler(request: Request): Promise<Response> {
 
     const studentId = String(auth.student.id).toLowerCase();
     const context = await reviewerOnlyRpc(rpc)('nmls_training_context', { p_student_id: studentId, p_enrollment_id: enrollmentId, p_event_id: null });
-    if (context.reviewRole !== 'student_reviewer' || context.enrollmentId !== enrollmentId) return reply(403, { error: 'nmls_course_review_access_required' });
+    // The closed (student) version only: the student reviewers and a student's own enrollment.
+    if (nmlsCourseVersion(context.reviewRole) !== 'closed' || context.enrollmentId !== enrollmentId) return reply(403, { error: 'nmls_course_review_access_required' });
 
     if (!await courseAcknowledged(studentId, enrollmentId)) return reply(428, {error:'nmls_instructions_required'});
     const store = createChallengeStore();
@@ -50,9 +51,11 @@ export default async function handler(request: Request): Promise<Response> {
     if (store.usable(rows, due)) return reply(200, { ready: true, checkpoint: { id: due, d3: step.d3, label: step.label } });
 
     const profile = (await dbRequest(`students?id=eq.${encodeURIComponent(studentId)}&select=email,first_name,last_name,nmls_id&limit=1`))?.[0];
-    // Only reviewer accounts can open this course today, and a reviewer account is a test
-    // account: it is never sent to BSI under a number that could be a real NMLS ID.
-    const testAccount = context.reviewRole === 'student_reviewer';
+    // Every enrollment that can reach this course today is a non-credit one: a reviewer
+    // account, or a student's own enrollment before the course has an NMLS course number.
+    // Neither is sent to BSI under a number that could be a real NMLS ID; each gets the
+    // provider-marked identifier BSI's analyst specified for accounts of this kind.
+    const testAccount = context.reviewRole === 'student_reviewer' || context.reviewRole === null;
     const uid = await resolveBiosigUid(bsi, { studentId, nmlsId: profile?.nmls_id, testAccount });
     if (!uid) return reply(409, { error: testAccount ? 'nmls_identity_check_unavailable' : 'nmls_id_required' });
     // "Returning" labels the stop for BSI only; it opens nothing. The page says whether the

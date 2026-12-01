@@ -2,6 +2,37 @@
 
 # NMLS Launch Board
 
+## Student access to the course — November 30, 2026 (branch only, not deployed)
+
+Branch `claude/nmls-course-student-access`, based on main `0bd498e`. Owner instruction of
+2026-11-30: the course must work for any newly created student account, not only for the
+provisioned reviewer accounts, so BSI and NMLS see an ordinary student's route.
+
+- A student's own enrollment (`review_role` null) now takes the **closed (student)
+  version** of the course at `/student/nmls-course/`: Rules of Conduct and BioSig-ID
+  instructions before entry, BioSig-ID at `Begin`, `Middle#1`, `Middle#2`, `FinalExam`
+  and on every return, timed lessons, module quizzes and the final examination.
+  "Enter the course" opens it for a new account without any manual provisioning.
+- **No database change.** The enrollment remains the non-credit `training` enrollment
+  the database pins it to (`compliance_credit_eligible=false`, no purchase). No credit,
+  certificate or NMLS report can be produced. The course page tells a student that
+  application 109386 is under review and that no NMLS credit is reported yet.
+- A student's check is sent to BSI under the **provider-marked identifier**
+  (`StateCourse-NNN`), never under a number from the NMLS ID field. BSI repeated on
+  2026-11-30 that real-looking NMLS IDs must not be used by accounts of this kind.
+- Before the first verified check the BioSig-ID first-time enrollment instructions are
+  shown **open inside the course**, directly above the launch button; at later checks
+  they stay on the page, folded. BSI asked on 2026-11-30 to see the instructions in the
+  course and what a student sees before each launch.
+- `NMLS_COURSE_STUDENT_ACCESS=off` in Netlify returns the course to reviewer accounts
+  only, without a code change. Reviewer behaviour is unchanged either way.
+
+Not changed, and still open: free practice (`/student/nmls-training/`) still runs the
+same enrollment without identity checks, so it is not yet a closed door for a credit
+course; that must be settled before any credit enrollment is sold. Verified by tests
+only (73 NMLS and student test files, one pre-existing environment failure). No signed-in
+production run has been made on this branch.
+
 ## NMLS reviewer access and BioSig demonstration — November 30, 2026
 
 The owner completed all eight BioSig demonstration checks on one account. The

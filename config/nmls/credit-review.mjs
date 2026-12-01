@@ -17,6 +17,25 @@ export const NMLS_CREDIT_REVIEW = Object.freeze({
   roles: Object.freeze({ regulator_reviewer: 'open', student_reviewer: 'closed' }),
 });
 
+// Student access to the course. A student's own enrollment (no reviewer role) takes the
+// closed version: Rules of Conduct, BioSig-ID checkpoints, timed lessons, module quizzes
+// and the final examination, exactly as the two NMLS student reviewers take it. The
+// enrollment stays the non-credit training enrollment the database pins it to: nothing
+// here creates credit, a certificate, a purchase or a report to NMLS, and the course
+// page says the application is still under review.
+// NMLS_COURSE_STUDENT_ACCESS=off returns the course to reviewer accounts only.
+export function nmlsCourseStudentAccess(env = process.env) {
+  return env?.NMLS_COURSE_STUDENT_ACCESS !== 'off';
+}
+
+// "open", "closed" or null (no access to the course). `role` is the enrollment's
+// review_role exactly as the database returns it: null for a student's own enrollment.
+// Own keys only: a role name such as "toString" must not resolve to an inherited property.
+export function nmlsCourseVersion(role, env = process.env) {
+  if (role === null) return nmlsCourseStudentAccess(env) ? 'closed' : null;
+  return typeof role === 'string' && Object.hasOwn(NMLS_CREDIT_REVIEW.roles, role) ? NMLS_CREDIT_REVIEW.roles[role] : null;
+}
+
 // Identity and conduct checkpoints, in course order. `d3` is BioSig-ID's name for the
 // point in the course. This list is sequence only; the BioSig-ID interface itself is in
 // netlify/functions/_lib/biosig/ and config/nmls/biosig.mjs.

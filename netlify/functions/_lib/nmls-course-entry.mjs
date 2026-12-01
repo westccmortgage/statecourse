@@ -1,5 +1,5 @@
 import { NMLS_TRAINING_COURSE as course } from '../../../config/nmls-course-identity.mjs';
-import { NMLS_CREDIT_REVIEW as review } from '../../../config/nmls/credit-review.mjs';
+import { NMLS_CREDIT_REVIEW as review, nmlsCourseVersion } from '../../../config/nmls/credit-review.mjs';
 import { dbRequest, rpc } from './db.mjs';
 
 // The identity comes from Supabase Auth. The browser cannot select a reviewer role,
@@ -21,6 +21,8 @@ export async function mortgageCourseDestination(user, { request = dbRequest, enr
       enrollment.compliance_credit_eligible !== false || enrollment.status !== 'active') {
     throw Object.assign(new Error('nmls_training_access_denied'), { statusCode: 403 });
   }
-  const route = Object.hasOwn(review.roles, enrollment.review_role) ? review.route : course.studentRoute;
+  // A student's own enrollment opens the course (Rules of Conduct, BioSig-ID, timed lessons,
+  // final examination) while student access is on; otherwise it opens free practice.
+  const route = nmlsCourseVersion(enrollment.review_role ?? null) ? review.route : course.studentRoute;
   return route + '?enrollment_id=' + encodeURIComponent(enrollment.id);
 }

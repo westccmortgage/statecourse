@@ -2,8 +2,8 @@ import { mountTrainingWorkspace } from '../nmls-training/nmls-training.mjs';
 import { postTraining } from '../nmls-training/training-client.mjs';
 import { checkpointsAfterModules, checkpointsBeforeFinal, checkpointsOnOpen, placeholderCopy } from './checkpoint-flow.mjs';
 
-// The reviewers' course uses its own endpoint, which refuses every enrollment that was
-// not provisioned with a reviewer role.
+// The course uses its own endpoint, which enforces the identity checks for everyone on
+// the student version: the student reviewers and a student's own enrollment.
 export const postCourse = (input, fetcher = globalThis.fetch) => postTraining(input, (url, init) => fetcher('/api/student/nmls/course', init));
 
 export const COURSE_WORDING = Object.freeze({
@@ -65,7 +65,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
   let mode = 'off', sequence = [], queue = [], opened = false, passedBefore = null, finalCleared = false, workspace = null;
   let identity = null, identityOwed = false, identityNote = '', enrollmentId = null, pausing = false;
   let launching = false;
-  let guideWasRequired;
+  let guideWasOpen;
   // True once study has actually run on this page. A checkpoint reached after that is part
   // of the sitting; one met on arrival is a return, which BSI is told as "Resuming-…".
   let studiedHere = false;
@@ -82,11 +82,16 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
     el('checkpointContinue').hidden = true; el('identityStart').hidden = !identityOwed;
     el('courseConduct').hidden = !identityOwed || identity?.conductRequired !== true;
     const needsGuide = identity?.instructionsRequired === true;
+    // Until the first check has been verified the student is about to create a BioSig-ID
+    // password, so the first-time enrollment instructions are shown open, directly above
+    // the button that launches BioSig-ID. At every later check they stay on the page,
+    // folded, one click away.
+    const guideOpen = needsGuide || (identity?.due?.id === 'begin' && identity?.beginVerified !== true);
     el('courseGuide').hidden = !identityOwed;
     el('courseGuideAcknowledgment').hidden = !identityOwed || !needsGuide;
-    if (needsGuide !== guideWasRequired) {
-      el('courseGuide').toggleAttribute('open', needsGuide);
-      guideWasRequired = needsGuide;
+    if (guideOpen !== guideWasOpen) {
+      el('courseGuide').toggleAttribute('open', guideOpen);
+      guideWasOpen = guideOpen;
     }
     el('identityHelp').hidden = !identityOwed || !el('courseContact').hidden;
     if (!identityOwed) return;
@@ -139,6 +144,15 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
     // counting lesson time behind the placeholder.
     pauseStudy(); show();
   }
+  // Who the notice above the course is written for. A student is told plainly that the
+  // course application is still under review and that no NMLS credit is reported yet.
+  function showAudience(student) {
+    const set = (id, text) => { const node = el(id); if (node) node.textContent = text; };
+    set('courseAudience', student ? 'NMLS course' : 'NMLS reviewer access');
+    set('courseStatusLine', student ? 'Course application 109386 is under NMLS review. NMLS credit is not reported until the course is approved.'
+      : 'Course application 109386, submitted for NMLS review.');
+    set('courseFooterNote', student ? 'Course application 109386.' : 'Reviewer access for course application 109386.');
+  }
   function onView(view) {
     if (pausing) return;
     const s = view.snapshot, review = s?.creditReview;
@@ -149,6 +163,7 @@ export function mountCourse({ document: doc = globalThis.document, window: win =
       pauseStudy(); showIdentity(); return;
     }
     if (!review) return;
+    showAudience(review.audience === 'student');
     mode = ['placeholder', 'biosig'].includes(review.checkpoints?.mode) ? review.checkpoints.mode : 'off'; sequence = review.checkpoints?.sequence || [];
     if (mode === 'biosig') {
       el('courseVersion').textContent = review.version === 'open' ? 'Open review version' : 'Student version';
