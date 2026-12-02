@@ -81,31 +81,38 @@ function restoreReadingHistory(){
 function render(){
  if(locked){$('workspace').hidden=true;return;}if(!state||!course)return;
  $('workspace').hidden=false;$('activity').hidden=false;$('unit').value=unitId;$('unit').disabled=busy||!!pending;
- $('overall').textContent=`${course.progress.revisedUnits} of 25 teaching units have recorded revisions. Observed: ${(course.progress.observedMs/60000).toFixed(1)} min; planned: 1,000 min (unvalidated).`;
+ $('overall').textContent=`${course.progress.completedUnits} of 25 units complete. Observed: ${(course.progress.observedMs/60000).toFixed(1)} min; planned: 1,000 min (unvalidated).`;
  $('categories').replaceChildren(...Object.entries(course.progress.categories).map(([name,v])=>{const li=document.createElement('li');li.textContent=`${name.replaceAll('_',' ')}: ${(v.observedMs/60000).toFixed(1)} observed / ${v.plannedMs/60000} planned min`;return li;}));
  $('finalGate').textContent='This workbench never grants exam access or credit. Open learning checks and final readiness for the separate eligibility decision.';
  $('finalLink').href=`/student/pe-final/?course=${encodeURIComponent(courseId)}${role==='instructor'?'&role=instructor':''}`;
  $('title').textContent=`${state.unit.module} · ${unitId} · ${state.unit.title}`;
  $('window').textContent=`Course window: ${state.cohort.opensAt} to ${state.cohort.closesAt} (exclusive), ${state.cohort.timezone}`;
  $('progress').textContent=`Stage: ${state.stage} · ${(state.observedMs/60000).toFixed(1)} observed / ${state.unit.plannedMs/60000} planned min · record ${state.revision}`;
- $('study').hidden=role==='instructor';$('study').textContent=studying?'Take a break':'Start observed work';$('study').disabled=busy||!!pending||state.stage==='revised-noncredit';
+ $('study').hidden=role==='instructor';$('study').textContent=studying?'Take a break':'Start observed work';$('study').disabled=busy||!!pending||state.stage==='complete';
  $('retry').hidden=!pending;$('retry').disabled=busy;$('refresh').disabled=busy||!!pending;$('export').disabled=busy||!!pending;
  renderReading();
  $('reading').textContent=`For this unit: ${state.unit.read}`;
- const initial=state.evidence.find(e=>e.kind==='submit'&&e.actorId===state.actorId);
- const feedback=state.evidence.find(e=>e.kind==='feedback'&&e.targetId===initial?.id);
+ // Reading-first flow. The server decides the stage; the page only offers the one action it allows.
+ // A learner writes only in the five assignment units and never sees another learner's work.
  let operation=null,targets=[];
- if(role==='instructor'){operation='feedback';targets=state.evidence.filter(e=>e.kind==='submit'&&state.evidence.some(p=>p.kind==='peer'&&p.targetId===e.id)&&!state.evidence.some(p=>p.kind==='feedback'&&p.targetId===e.id));}
- else if(state.stage==='initial-submission'){operation='submit';}
- else if(state.stage==='revision'&&state.evidence.some(e=>e.kind==='peer'&&e.actorId===state.actorId)){operation='revise';targets=feedback?[feedback]:[];}
- else if(initial){operation='peer';targets=state.evidence.filter(e=>e.kind==='submit'&&e.actorId!==state.actorId&&!state.evidence.some(p=>p.kind==='peer'&&p.actorId===state.actorId&&p.targetId===e.id));}
+ if(role==='instructor'){operation='feedback';targets=state.evidence.filter(e=>e.kind==='submit'&&!state.evidence.some(p=>p.kind==='feedback'&&p.targetId===e.id));}
+ else if(state.stage==='initial-submission')operation='submit';
+ else if(state.stage==='ready-to-complete')operation='complete';
  $('contribution').dataset.operation=operation||'';
- $('prompt').textContent=operation==='feedback'?'Respond to this learner’s work and named peer challenge. Give specific teaching feedback and a reasoned revision request.':operation?state.unit[{submit:'task',peer:'peer',revise:'revision'}[operation]]:state.unit.task;
- $('probe').textContent=`Consider while preparing your revision: ${state.unit.probe}`;
- $('target').replaceChildren(...targets.map(e=>{const option=document.createElement('option');option.value=e.id;option.textContent=`${e.kind} · learner ${e.actorId.slice(-6)} · ${e.at}`;return option;}));
- $('target').hidden=operation==='submit'||!operation;document.querySelector('label[for=target]').hidden=$('target').hidden;
- $('send').disabled=busy||!!pending||!operation||(operation!=='submit'&&!targets.length)||(operation==='revise'&&state.observedMs<state.unit.plannedMs);
- $('evidence').replaceChildren(...state.evidence.filter(e=>e.kind!=='observe').map(e=>{const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');s.textContent=`${e.kind} · ${e.at} · learner ${e.actorId.slice(-6)}`;p.textContent=e.body.text;d.append(s,p);return d;}));
+ const writes=operation==='submit'||operation==='feedback';
+ $('prompt').textContent=operation==='feedback'?'Review this learner’s written assignment. Give specific teaching feedback the learner can act on.'
+  :operation==='complete'?'You have finished the study time for this unit. Record it as complete to move on.'
+  :state.stage==='awaiting-instructor'?'Your written assignment is with your instructor. Keep studying this unit; you can complete it once the feedback arrives and the unit time is met.'
+  :state.stage==='complete'?'This unit is complete.':state.unit.task;
+ $('probe').textContent=`Think about: ${state.unit.probe}`;
+ $('target').replaceChildren(...targets.map(e=>{const option=document.createElement('option');option.value=e.id;option.textContent=`assignment · learner ${e.actorId.slice(-6)} · ${e.at}`;return option;}));
+ $('target').hidden=operation!=='feedback';document.querySelector('label[for=target]').hidden=$('target').hidden;
+ $('response').hidden=!writes;document.querySelector('label[for=response]').hidden=!writes;
+ $('send').textContent=operation==='complete'?'Mark unit complete':operation==='feedback'?'Send feedback':'Send written assignment';
+ $('send').hidden=!operation;
+ $('send').disabled=busy||!!pending||!operation||(operation==='feedback'&&!targets.length);
+ const label={submit:'Your written assignment',feedback:'Instructor feedback',complete:'Unit completed'};
+ $('evidence').replaceChildren(...state.evidence.filter(e=>e.kind!=='observe').map(e=>{const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');s.textContent=`${label[e.kind]} · ${e.at}${role==='instructor'?` · learner ${e.actorId.slice(-6)}`:''}`;p.textContent=e.kind==='complete'?'Recorded.':e.body.text;d.append(s,p);return d;}));
  oil.enforce();
 }
 async function snapshot(refreshCourse=false){
@@ -118,13 +125,13 @@ async function snapshot(refreshCourse=false){
  else if(course){
   course.units=course.units.map(s=>s.unit.unit===unitId?state:s);
   course.progress.observedMs=course.units.reduce((n,s)=>n+s.observedMs,0);
-  course.progress.revisedUnits=course.units.filter(s=>s.stage==='revised-noncredit').length;
+  course.progress.completedUnits=course.units.filter(s=>s.stage==='complete').length;
   for(const [category,c] of Object.entries(course.progress.categories))c.observedMs=course.units.filter(s=>s.unit.category===category).reduce((n,s)=>n+s.observedMs,0);
  }
  render();
 }
 async function settlePending(){
- busy=true;render();try{await api(pending);pending=null;save(':pending',null);await snapshot();message('Contribution saved. No credit or certificate issued.');}
+ busy=true;render();try{await api(pending);pending=null;save(':pending',null);await snapshot();message('Saved. No credit or certificate issued.');}
  catch(error){if(error.status&&error.status<500){pending=null;save(':pending',null);studying=false;await snapshot().catch(()=>{});}message(pending?'Response interrupted. Retry the saved request; its original ID prevents duplicate work.':`Request stopped: ${error.message}. Your written draft is retained.`);}
  finally{busy=false;render();}
 }
@@ -142,7 +149,7 @@ $('readingUnitStart').onclick=()=>{if(readingView)showReading(readingChunkIndex(
 $('study').onclick=async()=>{if(studying){await pause();return;}await mutate('observe',{tabId,mode:'paused'});if(pending||locked)return;studying=true;await mutate('observe',{tabId,mode:active()?'active':'paused'});render();};
 $('refresh').onclick=async()=>{if(busy||pending)return;busy=true;render();try{await snapshot(true);}catch(e){message(e.message);}finally{busy=false;render();}};$('retry').onclick=()=>settlePending();
 $('response').oninput=()=>save(':draft',$('response').value);
-$('contribution').onsubmit=async e=>{e.preventDefault();const operation=$('contribution').dataset.operation;if(!operation||$('send').disabled)return;studying=false;await mutate(operation,{text:$('response').value,...(operation!=='submit'?{targetId:$('target').value}:{})});};
+$('contribution').onsubmit=async e=>{e.preventDefault();const operation=$('contribution').dataset.operation;if(!operation||$('send').disabled)return;studying=false;await mutate(operation,operation==='complete'?{}:{text:$('response').value,...(operation==='feedback'?{targetId:$('target').value}:{})});};
 $('export').onclick=async()=>{try{await pause();if(pending||locked)return;const out=await api({operation:'course-export',courseId}),url=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='national-pe-noncredit-course-evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
 setInterval(()=>{if(active()&&!busy&&!pending)mutate('observe',{tabId,mode:'active'});},10000);
 for(const event of ['blur','offline','pagehide'])window.addEventListener(event,pause);

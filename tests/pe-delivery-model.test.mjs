@@ -50,3 +50,12 @@ test('tracks stay inside the 14-day limit and the validator catches each broken 
   const units = structuredClone(PE_DELIVERY_UNITS); units[0].steps.push({ kind: 'peer-response' });
   assert.ok(validatePeDeliveryModel(PE_DELIVERY_RULES, units).includes('unit_peer_step:1A'));
 });
+
+test('the database draft and the model name the same five assignment units', async () => {
+  const fs = await import('node:fs/promises');
+  const sql = await fs.readFile(new URL('../database/drafts/pe-course-workbench.sql', import.meta.url), 'utf8');
+  const match = sql.match(/create function pe_course_assignment_unit\(p_unit_id text\)[^$]*\$\$select p_unit_id in \(([^)]*)\)\$\$/);
+  assert.ok(match, 'the assignment-unit function is present');
+  assert.deepEqual(match[1].split(',').map(x => x.trim().replace(/'/g, '')), [...PE_DELIVERY_RULES.instructorReviewedAssignmentUnits]);
+  assert.doesNotMatch(sql, /'peer'|'revise'|kind='peer'|kind='revise'/, 'the retired peer and revision steps are gone from the course database draft');
+});

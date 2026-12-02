@@ -22,10 +22,7 @@ export async function peFinalFixture(){
  const revisions={},checks={};
  const text='Synthetic teaching evidence: identify the source, missing fact, responsible decision owner and supported next action.';
  const prepareTeaching=async()=>{
-  for(const unit of PE_COURSE_UNITS){const initial={};
-   for(const actor of [ids.a,ids.b]){await course.observeTo(actor,unit.unit,unit.initialMinimumMs);initial[actor]=(await course.write(actor,unit.unit,'submit',{text})).receiptId;}
-   for(const actor of [ids.a,ids.b])await course.write(actor,unit.unit,'peer',{targetId:initial[actor===ids.a?ids.b:ids.a],text});
-   const feedback=await course.write(ids.instructor,unit.unit,'feedback',{targetId:initial[ids.a],text});await course.observeTo(ids.a,unit.unit,unit.plannedMs);revisions[unit.unit]=(await course.write(ids.a,unit.unit,'revise',{targetId:feedback.receiptId,text})).receiptId;
+  for(const unit of PE_COURSE_UNITS){revisions[unit.unit]=await course.completeUnit(ids.a,unit.unit,text);
   }
  };
  const prepareChecks=async({pendingUnit=null,modules=null}={})=>{

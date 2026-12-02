@@ -8,26 +8,29 @@ assignment reviewed by the instructor. Module quiz per module. Two final cases (
 25-question exam. Tracks of 5, 10 or 14 days, start within 30 days of purchase. No
 learner-to-learner channel, no live sessions, "Ask your instructor" throughout.
 
-## What the runtime does today (inherited from PR 24) and must change
-The model is data plus tests only. The running code still implements the retired design:
+## Runtime status after the first rework pass (2026-12-01)
 
-1. `database/drafts/pe-course-workbench.sql`, `pe_course_command`: every one of the 25 units
-   requires submit, a peer response to another learner, instructor feedback that itself requires
-   a peer response, and a revision. To change: remove the `peer` operation; `feedback` no longer
-   requires a peer event; only the five assignment units accept `submit`/`feedback`; a unit
-   without an assignment completes on observed time plus its checks; decide whether an
-   instructor-requested revision stays as an optional step.
-2. Learners can read other learners' submissions after submitting (evidence query). To remove.
-3. Stage names and validators in `netlify/functions/_lib/nmls-pe-course-service.mjs` and the
-   page `public/statecourse/student/pe-course/course.mjs` follow the old stages.
-4. Final eligibility (`database/drafts/pe-final-assessment.sql`) counts revised units. To restate
-   as: all units complete, five assignments reviewed, module quizzes passed.
-5. There are no section checks or module quizzes in the PE runtime yet; the CE course engine has
-   them. No video slot exists on the PE page.
-6. Tracks: the roster carries one opens/closes window; per-learner 5/10/14-day tracks and the
-   30-day start window are not modelled.
-7. About 100 of the PE tests encode the peer flow and must be rewritten with the change, not
-   deleted.
+Done, with tests on embedded PostgreSQL and a DOM:
+- `pe_course_command`: the `peer` and `revise` operations are gone. `submit` and `feedback` exist
+  only in the five assignment units. A unit is finished with `complete`, which needs the full
+  planned study time and, in an assignment unit, the learner's submission and the assigned
+  instructor's feedback. Stages: observe, initial-submission, awaiting-instructor,
+  ready-to-complete, complete.
+- A learner receives only their own records and the instructor's feedback on their own
+  assignment. The service validator rejects any answer that carries another learner's record.
+- Final-exam eligibility and learning checks now key on the `complete` record.
+- Course page: no writing in units without an assignment, one "Mark unit complete" action, no
+  target picker for learners.
+- Each rule was broken once in the SQL to confirm a test fails: cross-learner visibility,
+  completion without feedback, written work outside the assignment units.
 
-Order of work: 1 and 2 with their tests, then 3, then 5, then 4, then 6. Nothing is applied to a
-hosted database and every PE flag stays off throughout.
+Still open:
+1. The final-exam module still has one instructor-reviewed learning check per unit (25 reviews
+   per learner). The decided model has automatic section checks and module quizzes instead.
+2. No section checks, module quizzes or video slot on the PE page yet.
+3. Tracks: the roster carries one window; per-learner 5/10/14-day tracks and the 30-day start
+   window are not modelled.
+4. Unit data still carries the retired `peer` and `revision` prompt texts (not shown).
+5. `tests/browser/pe-course-local-browser.mjs` and `pe-final-local-browser.mjs` are manual
+   real-browser scripts written for the retired flow; rewrite before the live walk-through.
+6. The older single-unit PE03 prototype (`pe03-*`) keeps its own retired flow and stays off.

@@ -55,9 +55,7 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
  await t.test('all 25 revised teaching units still do not bypass check/identity/ROCS/policy gates',async()=>{
   for(const unit of PE_COURSE_UNITS){
    const initial={};
-   for(const actor of [ids.a,ids.b]){await f.observeTo(actor,unit.unit,unit.initialMinimumMs);initial[actor]=(await f.write(actor,unit.unit,'submit',{text})).receiptId;}
-   for(const actor of [ids.a,ids.b])await f.write(actor,unit.unit,'peer',{targetId:initial[actor===ids.a?ids.b:ids.a],text});
-   const feedback=await f.write(ids.instructor,unit.unit,'feedback',{targetId:initial[ids.a],text});await f.observeTo(ids.a,unit.unit,unit.plannedMs);revisions[unit.unit]=(await f.write(ids.a,unit.unit,'revise',{targetId:feedback.receiptId,text})).receiptId;
+   revisions[unit.unit]=await f.completeUnit(ids.a,unit.unit,text);
   }
   const s=await state(ids.a);assert.equal(s.holds.includes('teaching_required'),false);assert.ok(s.holds.includes('learning_checks_required'));await assert.rejects(()=>write(ids.a,'begin'),/prerequisites_required/);
  });

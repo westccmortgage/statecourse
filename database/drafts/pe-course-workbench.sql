@@ -45,7 +45,7 @@ create table pe_course_leases (
 create table pe_course_events (
  id uuid primary key default gen_random_uuid(), sequence bigint generated always as identity unique,
  cohort_id uuid not null references pe_course_cohorts(id), actor_id uuid not null references students(id),
- kind text not null check(kind in ('observe','submit','peer','feedback','revise')),
+ kind text not null check(kind in ('observe','submit','feedback','complete')),
  occurred_at timestamptz not null, actor_revision integer not null,
  target_id uuid references pe_course_events(id), body jsonb not null,
  unique(cohort_id,actor_id,actor_revision)
@@ -293,25 +293,31 @@ end$$;
 create trigger pe_course_roster_pinned before update on pe_course_rosters for each row execute function pe_course_roster_pin();
 create trigger pe_course_cohort_window before insert or update on pe_course_cohorts for each row execute function pe_course_validate_cohort();
 
+-- Reading-first delivery (owner decision 2026-12-01): no learner-to-learner step. Five units
+-- carry a short written assignment that the assigned instructor reviews; every other unit is
+-- completed on observed time alone. Must match config/nmls/pe-delivery-model.mjs.
+create function pe_course_assignment_unit(p_unit_id text) returns boolean language sql immutable set search_path=public,pg_temp as $$select p_unit_id in ('3A','4B','5A','6B','7B')$$;
+revoke all on function pe_course_assignment_unit(text) from public,anon,authenticated;grant execute on function pe_course_assignment_unit(text) to service_role;
+
 -- No SECURITY DEFINER: existing server role performs all reads/writes. Browser roles
 -- have neither table access nor EXECUTE. p_role is never sufficient authority.
 create function pe_course_command(p_actor_id uuid,p_role text,p_request jsonb) returns jsonb
 language plpgsql security invoker set search_path=public,pg_temp as $$
 declare
  c pe_course_cohorts; m pe_course_members; l pe_course_leases; prior pe_course_receipts; target pe_course_events;
- initial pe_course_events; peer_event pe_course_events; feedback_event pe_course_events;
+ initial pe_course_events; feedback_event pe_course_events;
  now_at timestamptz; op text; cid uuid; rid uuid; tab uuid; target_uuid uuid;
  expected integer; elapsed_ms bigint:=0; event_id uuid; evidence jsonb; peers jsonb; result jsonb;
  payload jsonb; stage text; keys text[]; valid_keys text[]; delivery jsonb;
 begin
  if jsonb_typeof(p_request)<>'object' or p_role is null or p_role not in ('student','instructor') or p_actor_id is null then raise exception 'pe_course_invalid_request'; end if;
  op:=p_request->>'operation';
- if op is null or op not in ('snapshot','export','observe','submit','peer','feedback','revise') then raise exception 'pe_course_invalid_request'; end if;
+ if op is null or op not in ('snapshot','export','observe','submit','feedback','complete') then raise exception 'pe_course_invalid_request'; end if;
  valid_keys:=array['operation','cohortId','contentHash','courseHash'];
  if op not in ('snapshot','export') then valid_keys:=valid_keys||array['requestId','expectedRevision']; end if;
  if op='observe' then valid_keys:=valid_keys||array['tabId','mode']; end if;
- if op in ('submit','peer','feedback','revise') then valid_keys:=valid_keys||array['text']; end if;
- if op in ('peer','feedback','revise') then valid_keys:=valid_keys||array['targetId']; end if;
+ if op in ('submit','feedback') then valid_keys:=valid_keys||array['text']; end if;
+ if op='feedback' then valid_keys:=valid_keys||array['targetId']; end if;
  select array_agg(key order by key) into keys from jsonb_object_keys(p_request) key;
  if cardinality(keys)<>cardinality(valid_keys) or not(keys<@valid_keys) then raise exception 'pe_course_invalid_request'; end if;
  begin
@@ -321,9 +327,9 @@ begin
    if jsonb_typeof(p_request->'expectedRevision') is distinct from 'number' or (p_request->>'expectedRevision')!~'^(0|[1-9][0-9]*)$' or expected is null or expected<0 or rid is null then raise exception 'bad'; end if;
   end if;
   if op='observe' then tab:=(p_request->>'tabId')::uuid; if tab is null or jsonb_typeof(p_request->'mode') is distinct from 'string' or p_request->>'mode' not in ('active','paused') then raise exception 'bad'; end if; end if;
-  if op in ('peer','feedback','revise') then target_uuid:=(p_request->>'targetId')::uuid; if target_uuid is null then raise exception 'bad'; end if; end if;
+  if op='feedback' then target_uuid:=(p_request->>'targetId')::uuid; if target_uuid is null then raise exception 'bad'; end if; end if;
  exception when others then raise exception 'pe_course_invalid_request'; end;
- if op in ('submit','peer','feedback','revise') and (jsonb_typeof(p_request->'text') is distinct from 'string' or length(btrim(p_request->>'text')) not between 20 and 8000) then raise exception 'pe_course_invalid_request'; end if;
+ if op in ('submit','feedback') and (jsonb_typeof(p_request->'text') is distinct from 'string' or length(btrim(p_request->>'text')) not between 20 and 8000) then raise exception 'pe_course_invalid_request'; end if;
  if op not in ('snapshot','export') then perform pg_advisory_xact_lock(hashtextextended(p_actor_id::text,0)); end if;
  if not exists(select 1 from pe_course_settings where singleton and enabled) then raise exception 'pe_course_disabled'; end if;
  -- Scope lock serializes transitions, target checks and receipts, including two learners.
@@ -360,7 +366,7 @@ begin
   payload:=jsonb_build_object('text',p_request->>'text');
   if op='observe' then
    -- Observed activity may span reading, case work and dialogue/revision preparation. Idle/background intervals remain excluded by the client heartbeat and bounded server intervals.
-   if exists(select 1 from pe_course_events where cohort_id=cid and actor_id=p_actor_id and kind='revise') and p_request->>'mode'='active' then raise exception 'pe_course_observation_closed'; end if;
+   if exists(select 1 from pe_course_events where cohort_id=cid and actor_id=p_actor_id and kind='complete') and p_request->>'mode'='active' then raise exception 'pe_course_observation_closed'; end if;
    -- Actor-wide lock also prevents one actor counting in multiple cohorts.
    perform pg_advisory_xact_lock(hashtextextended(p_actor_id::text,0));
    select * into l from pe_course_leases where actor_id=p_actor_id for update;
@@ -373,32 +379,27 @@ begin
     on conflict(actor_id) do update set cohort_id=excluded.cohort_id,tab_id=excluded.tab_id,observed_at=excluded.observed_at,mode=excluded.mode;
    payload:=jsonb_build_object('mode',p_request->>'mode','tabId',tab,'observedMs',elapsed_ms,'intervalStart',case when elapsed_ms>0 then l.observed_at else null end,'intervalEnd',now_at);
   elsif op='submit' then
+   if not pe_course_assignment_unit(c.unit_id) then raise exception 'pe_course_not_assignment_unit'; end if;
    if initial.id is not null then raise exception 'pe_course_already_recorded'; end if;
    if m.observed_ms<c.initial_min_ms then raise exception 'pe_course_observation_required'; end if;
-  else
+  elsif op='feedback' then
+   if not pe_course_assignment_unit(c.unit_id) then raise exception 'pe_course_not_assignment_unit'; end if;
    select * into target from pe_course_events where id=target_uuid and cohort_id=cid;
    if not found then raise exception 'pe_course_access_denied'; end if;
-   if op='peer' then
-    if initial.id is null or target.kind<>'submit' or target.actor_id=p_actor_id then raise exception 'pe_course_peer_required'; end if;
-    perform 1 from pe_course_members pm join students s on s.id=pm.actor_id join pe_course_roster_members rm on rm.course_id=c.course_id and rm.actor_id=pm.actor_id and rm.active and rm.role='student' where pm.cohort_id=cid and pm.actor_id=target.actor_id and pm.active and pm.role='student' and s.account_status='active' for share of pm,s,rm;
-    if not found then raise exception 'pe_course_access_denied'; end if;
-    if exists(select 1 from pe_course_events where cohort_id=cid and kind='peer' and actor_id=p_actor_id and target_id=target.id) then raise exception 'pe_course_already_recorded'; end if;
-   elsif op='feedback' then
-    if target.kind<>'submit' then raise exception 'pe_course_peer_required'; end if;
-    perform 1 from pe_course_roster_members rm join students s on s.id=rm.actor_id
-    where rm.course_id=c.course_id and rm.actor_id=target.actor_id and rm.active and rm.role='student' and s.account_status='active' for share of rm,s;
-    if not found then raise exception 'pe_course_access_denied'; end if;
-    select * into peer_event from pe_course_events where cohort_id=cid and kind='peer' and target_id=target.id and actor_id<>target.actor_id order by sequence limit 1;
-    if peer_event.id is null then raise exception 'pe_course_peer_required'; end if;
-    if exists(select 1 from pe_course_events where cohort_id=cid and kind='feedback' and target_id=target.id) then raise exception 'pe_course_already_recorded'; end if;
-    payload:=payload||jsonb_build_object('peerId',peer_event.id);
-   elsif op='revise' then
-    if not exists(select 1 from pe_course_events where cohort_id=cid and actor_id=p_actor_id and kind='peer') then raise exception 'pe_course_peer_required'; end if;
-    if m.observed_ms<c.planned_ms then raise exception 'pe_course_observation_required'; end if;
-    if target.kind<>'feedback' then raise exception 'pe_course_feedback_required'; end if;
-    if initial.id is null or target.target_id<>initial.id or target.actor_id<>c.assigned_instructor_id then raise exception 'pe_course_feedback_required'; end if;
-    if exists(select 1 from pe_course_events where cohort_id=cid and kind='revise' and actor_id=p_actor_id) then raise exception 'pe_course_already_recorded'; end if;
-    payload:=payload||jsonb_build_object('initialId',initial.id,'peerId',target.body->'peerId');
+   if target.kind<>'submit' then raise exception 'pe_course_assignment_required'; end if;
+   perform 1 from pe_course_roster_members rm join students s on s.id=rm.actor_id
+   where rm.course_id=c.course_id and rm.actor_id=target.actor_id and rm.active and rm.role='student' and s.account_status='active' for share of rm,s;
+   if not found then raise exception 'pe_course_access_denied'; end if;
+   if exists(select 1 from pe_course_events where cohort_id=cid and kind='feedback' and target_id=target.id) then raise exception 'pe_course_already_recorded'; end if;
+  elsif op='complete' then
+   if exists(select 1 from pe_course_events where cohort_id=cid and kind='complete' and actor_id=p_actor_id) then raise exception 'pe_course_already_recorded'; end if;
+   if m.observed_ms<c.planned_ms then raise exception 'pe_course_observation_required'; end if;
+   payload:='{}'::jsonb;
+   if pe_course_assignment_unit(c.unit_id) then
+    if initial.id is null then raise exception 'pe_course_assignment_required'; end if;
+    select * into feedback_event from pe_course_events where cohort_id=cid and kind='feedback' and target_id=initial.id and actor_id=c.assigned_instructor_id order by sequence limit 1;
+    if feedback_event.id is null then raise exception 'pe_course_feedback_required'; end if;
+    payload:=jsonb_build_object('initialId',initial.id,'feedbackId',feedback_event.id);
    end if;
   end if;
   if p_role='student' then delivery:=pe_course_policy_access(p_actor_id,c.course_id,'grant');if not(delivery->>'allowed')::boolean then raise exception 'pe_course_delivery_paused';end if;end if;
@@ -408,13 +409,12 @@ begin
   insert into pe_course_events(cohort_id,actor_id,kind,occurred_at,actor_revision,target_id,body) values(cid,p_actor_id,op,now_at,m.revision,target_uuid,payload) returning id into event_id;
   select * into initial from pe_course_events where cohort_id=cid and actor_id=p_actor_id and kind='submit';
  end if;
- select * into peer_event from pe_course_events where cohort_id=cid and kind='peer' and target_id=initial.id order by sequence limit 1;
  select * into feedback_event from pe_course_events where cohort_id=cid and kind='feedback' and target_id=initial.id order by sequence limit 1;
- stage:=case when p_role='instructor' then 'instructor-review' when exists(select 1 from pe_course_events where cohort_id=cid and actor_id=p_actor_id and kind='revise') then 'revised-noncredit' when feedback_event.id is not null then 'revision' when peer_event.id is not null then 'awaiting-instructor' when initial.id is not null then 'peer-dialogue' when m.observed_ms>=c.initial_min_ms then 'initial-submission' else 'observe' end;
- -- Assigned instructor sees cohort evidence. Learners see their own evidence,
- -- responses to their initial and (after submitting) other initial submissions only.
+ stage:=case when p_role='instructor' then 'instructor-review' when exists(select 1 from pe_course_events where cohort_id=cid and actor_id=p_actor_id and kind='complete') then 'complete' when pe_course_assignment_unit(c.unit_id) and initial.id is null then (case when m.observed_ms>=c.initial_min_ms then 'initial-submission' else 'observe' end) when pe_course_assignment_unit(c.unit_id) and feedback_event.id is null then 'awaiting-instructor' when m.observed_ms>=c.planned_ms then 'ready-to-complete' else 'observe' end;
+ -- Assigned instructor sees cohort evidence. A learner sees only their own records and the
+ -- instructor's feedback on their own assignment. Learners never see each other's work.
  select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'sequence',e.sequence,'actorId',e.actor_id,'kind',e.kind,'at',e.occurred_at,'revision',e.actor_revision,'targetId',e.target_id,'body',e.body) order by e.sequence),'[]'::jsonb)
- into evidence from pe_course_events e where e.cohort_id=cid and (p_role='instructor' or e.actor_id=p_actor_id or (e.kind in ('peer','feedback') and e.target_id=initial.id) or (e.kind='submit' and initial.id is not null));
+ into evidence from pe_course_events e where e.cohort_id=cid and (p_role='instructor' or e.actor_id=p_actor_id or (e.kind='feedback' and e.target_id=initial.id));
  if p_role='student' then delivery:=pe_course_policy_access(p_actor_id,c.course_id,'grant');end if;
  result:=jsonb_build_object('schemaVersion',1,'delivery',delivery,'cohort',jsonb_build_object('id',c.id,'title',c.title,'definitionId',c.definition_id,'contentHash',c.content_hash,'timezone',c.timezone,'opensAt',c.opens_at,'closesAt',c.closes_at,'assignedInstructorId',c.assigned_instructor_id,'courseId',c.course_id,'unitId',c.unit_id,'category',c.category,'initialMinimumMs',c.initial_min_ms,'plannedMs',c.planned_ms),'actorId',p_actor_id,'role',p_role,'revision',m.revision,'stage',stage,'observedMs',m.observed_ms,'serverAt',now_at,'evidence',evidence,'receiptId',event_id,'creditEligible',false,'certificateEligible',false,'bankingEligible',false,'durationValidated',false);
  if op not in ('snapshot','export') then insert into pe_course_receipts values(cid,p_actor_id,rid,p_request,result); end if;

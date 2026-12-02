@@ -26,45 +26,52 @@ test('25-unit workbench DOM→HTTP→SQL contribution, navigation and interrupte
  t.after(()=>tabs.forEach(d=>d.window.close()));
  const a=await tab(ids.a),b=await tab(ids.b),staff=await tab(ids.instructor,'instructor');
  await t.test('all25 units and readable preserved lesson are available; final locked',()=>{assert.equal(a.$('unit').options.length,25);assert.ok(a.$('lesson').textContent.length>20&&a.$('lesson').textContent.length<=4200);assert.ok(a.$('readingOutline').children.length>1);assert.match(a.$('finalGate').textContent,/never grants exam access/);assert.equal(staff.$('study').hidden,true);});
- const unit=PE_COURSE_UNITS[0];
- for(const actor of [ids.a,ids.b])await f.observeTo(actor,'1A',unit.initialMinimumMs);
- const refresh=async tab=>{tab.$('refresh').click();await until(()=>tab.$('contribution').dataset.operation==='submit');};
- await refresh(a);await refresh(b);
  const submit=async(tab,expected)=>{tab.$('response').value=text;tab.$('contribution').dispatchEvent(new tab.w.Event('submit',{bubbles:true,cancelable:true}));await until(expected);};
- await t.test('committed-response loss recovers one initial record with original request',async()=>{
+ const open=async(tab,unitId)=>{tab.$('unit').value=unitId;tab.$('unit').dispatchEvent(new tab.w.Event('change'));await until(()=>tab.$('title').textContent.includes(unitId));await until(()=>!tab.$('unit').disabled);};
+ const count=async(actor,kind)=>(await f.db.query('select count(*)::int n from pe_course_events where actor_id=$1 and kind=$2',[actor,kind])).rows[0].n;
+ await t.test('a unit without an assignment asks for no writing and completes on study time',async()=>{
+  const unit=PE_COURSE_UNITS.find(u=>u.unit==='1A');
+  assert.equal(a.$('contribution').dataset.operation,'');assert.equal(a.$('send').hidden,true);assert.equal(a.$('response').hidden,true);assert.equal(a.$('target').hidden,true);
+  await f.observeTo(ids.a,'1A',unit.plannedMs);a.$('refresh').click();await until(()=>a.$('contribution').dataset.operation==='complete');
+  assert.equal(a.$('send').hidden,false);assert.equal(a.$('send').textContent,'Mark unit complete');assert.equal(a.$('response').hidden,true);
+  await submit(a,()=>a.$('progress').textContent.includes('Stage: complete'));
+  assert.equal((await f.state(ids.a,'1A')).stage,'complete');assert.equal(await count(ids.a,'complete'),1);assert.equal(await count(ids.a,'submit'),0);
+  assert.match(a.$('overall').textContent,/^1 of 25 units complete/);assert.equal(a.$('send').hidden,true);
+ });
+ const unit=PE_COURSE_UNITS.find(u=>u.unit==='3A');
+ await open(a,'3A');await open(b,'3A');await open(staff,'3A');
+ await f.observeTo(ids.a,'3A',unit.initialMinimumMs);a.$('refresh').click();await until(()=>a.$('contribution').dataset.operation==='submit');
+ await t.test('an interrupted assignment send recovers to exactly one record',async()=>{
+  assert.equal(a.$('response').hidden,false);assert.equal(a.$('send').textContent,'Send written assignment');
   a.drop();await submit(a,()=>!a.$('retry').hidden&&!a.$('retry').disabled);assert.match(a.$('status').textContent,/interrupted/);
-  const before=(await f.db.query("select count(*)::int n from pe_course_events where actor_id=$1 and kind='submit'",[ids.a])).rows[0].n;assert.equal(before,1);
-  a.$('retry').click();await until(()=>a.$('retry').hidden&&a.$('contribution').dataset.operation==='peer');
-  assert.equal((await f.db.query("select count(*)::int n from pe_course_events where actor_id=$1 and kind='submit'",[ids.a])).rows[0].n,1);
+  assert.equal(await count(ids.a,'submit'),1);
+  a.$('retry').click();await until(()=>a.$('retry').hidden&&a.$('progress').textContent.includes('awaiting-instructor'));
+  assert.equal(await count(ids.a,'submit'),1);assert.equal(a.$('contribution').dataset.operation,'');assert.equal(a.$('send').hidden,true);
  });
- await submit(b,()=>b.$('contribution').dataset.operation==='peer'&&!b.$('send').disabled);
- a.$('refresh').click();await until(()=>!a.$('send').disabled&&a.$('target').options.length===1);
- await t.test('feedback arriving before outgoing peer work does not strand the learner',async()=>{
-  await submit(b,()=>b.$('send').disabled&&b.$('retry').hidden);
-  staff.$('refresh').click();await until(()=>staff.$('target').options.length===1&&!staff.$('send').disabled);
+ await t.test('the instructor reviews it; the other learner never sees it',async()=>{
+  b.$('refresh').click();await new Promise(r=>setTimeout(r,60));assert.equal(b.$('evidence').children.length,0);assert.equal(b.$('target').hidden,true);
+  staff.$('refresh').click();await until(()=>staff.$('target').options.length===1&&!staff.$('send').disabled);assert.equal(staff.$('send').textContent,'Send feedback');
   await submit(staff,()=>staff.$('target').options.length===0&&staff.$('send').disabled);
-  a.$('refresh').click();await until(()=>a.$('progress').textContent.includes('revision')&&!a.$('send').disabled);
-  assert.equal(a.$('contribution').dataset.operation,'peer');
-  assert.equal((await f.state(ids.a,'1A')).stage,'revision');
-  await submit(a,()=>a.$('contribution').dataset.operation==='revise'&&a.$('send').disabled&&a.$('retry').hidden);
-  staff.$('refresh').click();await until(()=>staff.$('target').options.length===1&&!staff.$('send').disabled);
-  await submit(staff,()=>staff.$('target').options.length===0&&staff.$('send').disabled);
+  b.$('refresh').click();await new Promise(r=>setTimeout(r,60));assert.equal(b.$('evidence').children.length,0,'feedback on another learner stays private');
+  a.$('refresh').click();await until(()=>a.$('evidence').children.length===2);
+  assert.deepEqual([...a.$('evidence').querySelectorAll('summary')].map(x=>x.textContent.split(' · ')[0]),['Your written assignment','Instructor feedback']);
  });
- await t.test('revision stays blocked until planned observation threshold, then records linked revision',async()=>{
-  a.$('refresh').click();await until(()=>a.$('contribution').dataset.operation==='revise');assert.equal(a.$('send').disabled,true);
-  await f.observeTo(ids.a,'1A',unit.plannedMs);a.$('refresh').click();await until(()=>!a.$('send').disabled);
-  await submit(a,()=>a.$('progress').textContent.includes('revised-noncredit'));assert.equal((await f.state(ids.a,'1A')).stage,'revised-noncredit');
+ await t.test('the assignment unit completes only after feedback and the full study time',async()=>{
+  assert.equal(a.$('contribution').dataset.operation,'');
+  await f.observeTo(ids.a,'3A',unit.plannedMs);a.$('refresh').click();await until(()=>a.$('contribution').dataset.operation==='complete'&&!a.$('send').disabled);
+  await submit(a,()=>a.$('progress').textContent.includes('Stage: complete'));assert.equal((await f.state(ids.a,'3A')).stage,'complete');
+  assert.equal(await count(ids.a,'complete'),2);
  });
  await t.test('drafts are unit scoped and Back restores the correct unit',async()=>{
-  a.$('response').value='Draft for unit 1A only';a.$('response').dispatchEvent(new a.w.Event('input'));
-  a.$('unit').value='1B';a.$('unit').dispatchEvent(new a.w.Event('change'));await until(()=>a.$('title').textContent.includes('1B'));await until(()=>!a.$('unit').disabled);
-  assert.equal(a.$('response').value,'');assert.match(a.w.location.search,/unit=1B/);
-  a.$('response').value='Draft for unit 1B only';a.$('response').dispatchEvent(new a.w.Event('input'));
-  a.w.history.back();await until(()=>a.$('title').textContent.includes('1A'));await until(()=>!a.$('unit').disabled);assert.equal(a.$('response').value,'Draft for unit 1A only');
+  a.$('response').value='Draft for unit 3A only';a.$('response').dispatchEvent(new a.w.Event('input'));
+  a.$('unit').value='4B';a.$('unit').dispatchEvent(new a.w.Event('change'));await until(()=>a.$('title').textContent.includes('4B'));await until(()=>!a.$('unit').disabled);
+  assert.equal(a.$('response').value,'');assert.match(a.w.location.search,/unit=4B/);
+  a.$('response').value='Draft for unit 4B only';a.$('response').dispatchEvent(new a.w.Event('input'));
+  a.w.history.back();await until(()=>a.$('title').textContent.includes('3A'));await until(()=>!a.$('unit').disabled);assert.equal(a.$('response').value,'Draft for unit 3A only');
  });
  await t.test('delayed old-unit snapshot cannot overwrite newer navigation',async()=>{
   const held=a.holdSnapshot();const event=new a.w.Event('pageshow');Object.defineProperty(event,'persisted',{value:true});a.w.dispatchEvent(event);await until(()=>held.started);
-  a.$('unit').value='1B';a.$('unit').dispatchEvent(new a.w.Event('change'));await until(()=>a.$('title').textContent.includes('1B'));await until(()=>!a.$('unit').disabled);
-  held.release();await new Promise(r=>setTimeout(r,40));assert.match(a.$('title').textContent,/1B/);assert.equal(a.$('unit').value,'1B');assert.equal(a.$('response').value,'Draft for unit 1B only');
+  a.$('unit').value='4B';a.$('unit').dispatchEvent(new a.w.Event('change'));await until(()=>a.$('title').textContent.includes('4B'));await until(()=>!a.$('unit').disabled);
+  held.release();await new Promise(r=>setTimeout(r,40));assert.match(a.$('title').textContent,/4B/);assert.equal(a.$('unit').value,'4B');assert.equal(a.$('response').value,'Draft for unit 4B only');
  });
 });

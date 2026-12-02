@@ -87,7 +87,7 @@ begin
   if prerequisite.rocs_version is distinct from '4' or prerequisite.rocs_document_hash is distinct from settings.rocs_document_hash or prerequisite.rocs_document_hash!~'^[a-f0-9]{64}$' or prerequisite.rocs_document_hash is null or prerequisite.rocs_accepted_at is null or prerequisite.rocs_accepted_at>now_at or prerequisite.rocs_accepted_at>(select min(e.occurred_at) from pe_course_events e join pe_course_cohorts c on c.id=e.cohort_id where c.course_id=cid and e.actor_id=p_actor) then holds:=holds||'"rocs_required"'::jsonb;end if;
   if prerequisite.delivery_policy_verified is distinct from true or prerequisite.delivery_policy_id is distinct from 'pe-oil-restriction-draft-v1' or coalesce(length(prerequisite.delivery_policy_reference),0)=0 then holds:=holds||'"delivery_policy_required"'::jsonb;end if;
  end if;
- select count(distinct c.unit_id) into complete_units from pe_course_cohorts c join pe_course_events e on e.cohort_id=c.id and e.actor_id=p_actor and e.kind='revise' join pe_course_members m on m.cohort_id=c.id and m.actor_id=p_actor and m.active and m.role='student' where c.course_id=cid and c.enabled;
+ select count(distinct c.unit_id) into complete_units from pe_course_cohorts c join pe_course_events e on e.cohort_id=c.id and e.actor_id=p_actor and e.kind='complete' join pe_course_members m on m.cohort_id=c.id and m.actor_id=p_actor and m.active and m.role='student' where c.course_id=cid and c.enabled;
  if complete_units<>25 or (select count(*) from pe_course_cohorts where course_id=cid)<>25 then holds:=holds||'"teaching_required"'::jsonb;end if;
  select count(*) into missing from pe_course_cohorts c where c.course_id=cid and not exists(
   select 1 from pe_final_checks q join pe_final_check_reviews r on r.check_id=q.id and r.decision='accepted' and r.instructor_id=roster.assigned_instructor_id
@@ -171,7 +171,7 @@ begin
  if op='submit_check' then
   if current_attempt.state='active' or current_attempt.grade->>'passed'='true' then raise exception 'pe_final_attempt_locked';end if;
   unit:=p_request->>'unitId';
-  perform 1 from pe_course_events e join pe_course_cohorts c on c.id=e.cohort_id where c.course_id=cid and c.unit_id=unit and c.enabled and e.id=(p_request->>'teachingRevisionId')::uuid and e.actor_id=p_actor and e.kind='revise' for share of c;
+  perform 1 from pe_course_events e join pe_course_cohorts c on c.id=e.cohort_id where c.course_id=cid and c.unit_id=unit and c.enabled and e.id=(p_request->>'teachingRevisionId')::uuid and e.actor_id=p_actor and e.kind='complete' for share of c;
   if not found then raise exception 'pe_final_teaching_required';end if;
   select * into current_check from pe_final_checks where course_id=cid and actor_id=p_actor and unit_id=unit order by sequence desc limit 1;
   if current_check.id is distinct from (p_request->>'previousCheckId')::uuid then raise exception 'pe_final_check_conflict';end if;

@@ -2,6 +2,7 @@ import {pathToFileURL} from 'node:url';
 import fs from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {PE_COURSE_DEFINITION,PE_COURSE_UNITS} from '../../config/nmls/pe-course-definition.mjs';
+import {PE_DELIVERY_RULES} from '../../config/nmls/pe-delivery-model.mjs';
 import {executePeCourse} from '../../netlify/functions/_lib/nmls-pe-course-service.mjs';
 import {courseNativeDatabase} from './pe-course-native-database.mjs';
 export const ids={course:'10000000-0000-4000-8000-000000000001',other:'10000000-0000-4000-8000-000000000002',a:'20000000-0000-4000-8000-000000000001',b:'20000000-0000-4000-8000-000000000002',instructor:'20000000-0000-4000-8000-000000000003',forged:'20000000-0000-4000-8000-000000000004'};
@@ -48,5 +49,17 @@ export async function peCourseFixture(){
   while(s.observedMs<targetMs){await ensurePolicy(actor);await advance(Math.min(20000,targetMs-s.observedMs));try{s=await call(actor,request('observe',{unitId,actorId:actor,requestId:randomUUID(),expectedRevision:s.revision,tabId,mode:'active'}));}catch(e){if(e.message!=='pe_course_delivery_paused')throw e;await ensurePolicy(actor);s=await write(actor,unitId,'observe',{tabId,mode:'active'});}}
   return s;
  };
- return {db,rpc,request,call,state,write,advance,observeTo,ensurePolicy,enable:()=>db.exec('update pe_course_settings set enabled=true;update pe_course_rosters set enabled=true;update pe_course_cohorts set enabled=true')};
+ // Walks one learner through one unit under the reading-first flow and returns the id of the
+ // completion record. Assignment units involve the instructor; the others complete on time.
+ const completeUnit=async(actor,unitId,text)=>{
+  const unit=PE_COURSE_UNITS.find(u=>u.unit===unitId);
+  if(PE_DELIVERY_RULES.instructorReviewedAssignmentUnits.includes(unitId)){
+   await observeTo(actor,unitId,unit.initialMinimumMs);
+   const submitted=await write(actor,unitId,'submit',{text});
+   await write(ids.instructor,unitId,'feedback',{targetId:submitted.receiptId,text});
+  }
+  await observeTo(actor,unitId,unit.plannedMs);
+  return (await write(actor,unitId,'complete')).receiptId;
+ };
+ return {db,rpc,request,call,state,write,advance,observeTo,ensurePolicy,completeUnit,enable:()=>db.exec('update pe_course_settings set enabled=true;update pe_course_rosters set enabled=true;update pe_course_cohorts set enabled=true')};
 }

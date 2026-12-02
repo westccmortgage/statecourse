@@ -19,7 +19,7 @@ function render(){
  const priorSelection=selection;if(!options.some(o=>o.id===selection))selection=options[0]?.id||null;if(selection!==priorSelection)$('checkResponse').value=storage(':check-draft:'+selection)||'';
  $('checkUnit').replaceChildren(...options.map(o=>{const e=document.createElement('option');e.value=o.id;e.textContent=o.title;return e;}));$('checkUnit').value=selection||'';
  const c=role==='student'?latest.find(c=>c.actorId===state.actorId&&c.unitId===selection):latest.find(c=>c.id===selection);
- const u=unit(role==='student'?selection:c?.unitId);const teaching=u?.evidence.find(e=>e.actorId===state.actorId&&e.kind==='revise');
+ const u=unit(role==='student'?selection:c?.unitId);const teaching=u?.evidence.find(e=>e.actorId===state.actorId&&e.kind==='complete');
  $('checkPrompt').textContent=u?u.unit.probe:'No pending learning checks are available.';
  $('checkHistory').replaceChildren();if(c){const answer=document.createElement('p');answer.textContent=`Submitted response: ${c.text}`;$('checkHistory').append(answer);if(c.review){const review=document.createElement('p');review.textContent=`Instructor: ${c.review.decision}. ${c.review.feedback}`;$('checkHistory').append(review);}}
  $('decision').hidden=role!=='instructor';$('decisionLabel').hidden=role!=='instructor';$('responseLabel').textContent=role==='instructor'?'Specific teaching feedback (20–8,000 characters)':'Your response (20–8,000 characters)';$('saveCheck').textContent=role==='instructor'?'Record teaching disposition':'Save learning check';
@@ -40,7 +40,7 @@ $('refresh').onclick=async()=>{if(busy||pending)return;busy=true;render();try{aw
 $('retry').onclick=settle;
 $('checkUnit').onchange=()=>{if(busy||pending)return;selection=$('checkUnit').value;$('checkResponse').value=storage(':check-draft:'+selection)||'';render();};
 $('checkResponse').oninput=()=>storage(':check-draft:'+selection,$('checkResponse').value);
-$('checkForm').onsubmit=async e=>{e.preventDefault();if($('saveCheck').disabled)return;if(role==='instructor')await mutate('review_check',{checkId:selection,decision:$('decision').value,text:$('checkResponse').value});else{const u=unit(selection),previous=latestChecks().find(c=>c.actorId===state.actorId&&c.unitId===selection);await mutate('submit_check',{unitId:selection,teachingRevisionId:u.evidence.find(e=>e.actorId===state.actorId&&e.kind==='revise').id,previousCheckId:previous?.id||null,text:$('checkResponse').value});}};
+$('checkForm').onsubmit=async e=>{e.preventDefault();if($('saveCheck').disabled)return;if(role==='instructor')await mutate('review_check',{checkId:selection,decision:$('decision').value,text:$('checkResponse').value});else{const u=unit(selection),previous=latestChecks().find(c=>c.actorId===state.actorId&&c.unitId===selection);await mutate('submit_check',{unitId:selection,teachingRevisionId:u.evidence.find(e=>e.actorId===state.actorId&&e.kind==='complete').id,previousCheckId:previous?.id||null,text:$('checkResponse').value});}};
 $('begin').onclick=()=>mutate('begin');
 function answers(){return Object.fromEntries([...$('examForm').querySelectorAll('input[type=radio]:checked')].map(e=>[e.name,e.value]));}
 $('examForm').onchange=()=>{if(state.attempt)storage(':answers:'+state.attempt.attemptId,answers());};

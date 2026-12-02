@@ -86,11 +86,13 @@ same pages should confirm before this is relied on in a filing.
   five minutes per unit (25 videos, at most 125 minutes; Functional Specification 4.3.5 limits a
   video segment to five minutes and sets no required share of video), a check after each reading
   section, a quiz per module, five instructor-reviewed written assignments (3A, 4B, 5A, 6B, 7B),
-  two final cases, the 25-question exam, tracks of 5, 10 or 14 days. **SOURCE PRESENT AS DATA /
-  LOCAL PASS / RUNTIME NOT YET CHANGED.** `config/nmls/pe-delivery-model.mjs`,
+  two final cases, the 25-question exam, tracks of 5, 10 or 14 days. **SOURCE PRESENT / LOCAL PASS /
+  RUNTIME PARTLY CHANGED / NOT DEPLOYED.** `config/nmls/pe-delivery-model.mjs`,
   `docs/nmls-pe/delivery-outline.md`; four tests, each rule shown to fail when broken. The
-  running PE code still enforces the retired peer-and-revision flow; the gap is listed in
-  `docs/engineering/pe-delivery-reading-first-2026-12-01.md`. No video is recorded. Planned
+  unit flow in the database draft, service and course page now follows the model (no peer step,
+  written work only in the five assignment units, completion on study time); section checks,
+  module quizzes, the video slot, tracks and the final module's per-unit instructor checks do not
+  yet. Status and remaining items: `docs/engineering/pe-delivery-reading-first-2026-12-01.md`. No video is recorded. Planned
   minutes are not validated; text-first delivery makes the timing study the deciding evidence.
 - 4.5: NMLS may require a technical evaluation during a live offering, after conditional
   approval and together with the 4.3.9 time study, using a student login and an instructor or
