@@ -37,10 +37,22 @@ test('25-unit NONCREDIT course teaching lifecycle and scoped timing export',{ski
  await t.test('two learners complete all 25 units; only the five assignments involve the instructor, and learners never see each other',async()=>{
   for(const unit of PE_COURSE_UNITS){
    const assignment=PE_DELIVERY_RULES.instructorReviewedAssignmentUnits.includes(unit.unit);
+   const finalCase=PE_DELIVERY_RULES.finalCaseUnits.includes(unit.unit);
    for(const actor of [ids.a,ids.b]){
+    if(finalCase){
+     await f.observeTo(actor,unit.unit,unit.initialMinimumMs);assert.equal((await f.state(actor,unit.unit)).stage,'initial-submission');
+     const submitted=await f.write(actor,unit.unit,'submit',{text});assert.notEqual(submitted.stage,'awaiting-instructor','a final case waits for nobody');
+     await assert.rejects(()=>f.write(ids.instructor,unit.unit,'feedback',{targetId:submitted.receiptId,text}),/pe_course_not_assignment_unit/);
+     await f.passSectionChecks(actor,unit.unit);await f.observeTo(actor,unit.unit,unit.plannedMs);
+     const done=await f.write(actor,unit.unit,'complete');assert.equal(done.stage,'complete');assert.deepEqual(done.evidence.at(-1).body,{initialId:submitted.receiptId});
+     continue;
+    }
     if(!assignment){
      assert.equal((await f.state(actor,unit.unit)).stage,'observe');
+     await assert.rejects(()=>f.write(actor,unit.unit,'submit',{text}),/pe_course_not_assignment_unit/,'no writing outside assignment and final-case units');
      await f.observeTo(actor,unit.unit,unit.plannedMs);assert.equal((await f.state(actor,unit.unit)).stage,'ready-to-complete');
+     await assert.rejects(()=>f.write(actor,unit.unit,'complete'),/pe_course_checks_required/,'time alone does not finish a unit with unanswered section checks');
+     await f.passSectionChecks(actor,unit.unit);
      const done=await f.write(actor,unit.unit,'complete');assert.equal(done.stage,'complete');assert.deepEqual(done.evidence.at(-1).body,{});
      await assert.rejects(()=>f.write(actor,unit.unit,'complete'),/pe_course_already_recorded/);
      continue;
@@ -54,6 +66,7 @@ test('25-unit NONCREDIT course teaching lifecycle and scoped timing export',{ski
     const feedback=await f.write(ids.instructor,unit.unit,'feedback',{targetId:submitted.receiptId,text});
     await assert.rejects(()=>f.write(ids.instructor,unit.unit,'feedback',{targetId:submitted.receiptId,text}),/pe_course_already_recorded/);
     assert.equal((await f.state(actor,unit.unit)).stage,'ready-to-complete');
+    await f.passSectionChecks(actor,unit.unit);
     const done=await f.write(actor,unit.unit,'complete');assert.equal(done.stage,'complete');
     assert.deepEqual(done.evidence.at(-1).body,{initialId:submitted.receiptId,feedbackId:feedback.receiptId});
     assert.deepEqual(done.evidence.filter(e=>e.kind!=='observe').map(e=>e.kind),['submit','feedback','complete']);
@@ -62,8 +75,10 @@ test('25-unit NONCREDIT course teaching lifecycle and scoped timing export',{ski
  });
  await t.test('an assignment cannot be completed without submitting it',async()=>{
   const g=await peCourseFixture();t.after(()=>g.db.close());await g.enable();
-  await g.observeTo(ids.a,'3A',PE_COURSE_UNITS.find(u=>u.unit==='3A').plannedMs);
+  await g.observeTo(ids.a,'3A',PE_COURSE_UNITS.find(u=>u.unit==='3A').plannedMs);await g.passSectionChecks(ids.a,'3A');
   await assert.rejects(()=>g.write(ids.a,'3A','complete'),/pe_course_assignment_required/);
+  await g.advance(21000);await g.observeTo(ids.a,'8B',PE_COURSE_UNITS.find(u=>u.unit==='8B').plannedMs);await g.passSectionChecks(ids.a,'8B');
+  await assert.rejects(()=>g.write(ids.a,'8B','complete'),/pe_course_assignment_required/,'a final case needs the written case response');
  });
  await t.test('full course record never opens protected final or enables credit, and holds no other learner\'s work',async()=>{
   const a=await f.call(ids.a,f.request('course-export'));
@@ -72,7 +87,7 @@ test('25-unit NONCREDIT course teaching lifecycle and scoped timing export',{ski
   for(const unit of a.units){assert.equal(unit.evidence.some(e=>e.actorId===ids.b),false,'nothing written or done by the other learner is returned');assert.equal(unit.evidence.filter(e=>e.actorId===ids.a&&e.kind==='observe').reduce((n,e)=>n+e.body.observedMs,0),unit.observedMs);}
   assert.equal(a.units.filter(u=>u.evidence.some(e=>e.kind==='feedback')).length,5);
   const staff=await f.call(ids.instructor,f.request('course-export'));assert.equal(staff.units.filter(u=>u.evidence.some(e=>e.actorId===ids.b&&e.kind==='complete')).length,25);
-  assert.equal(staff.units.filter(u=>u.evidence.some(e=>e.kind==='submit')).length,5);
+  assert.equal(staff.units.filter(u=>u.evidence.some(e=>e.kind==='submit')).length,7,'five assignments and two final cases');
  });
  await t.test('root content cannot change after evidence; revocation still denies completed course',async()=>{
   await assert.rejects(()=>f.db.query("update pe_course_rosters set content_hash=repeat('0',64)"),/pe_course_cohort_evidence_pinned/);

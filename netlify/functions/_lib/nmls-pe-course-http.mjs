@@ -29,7 +29,7 @@ export function createPeCourseHandler(role, deps = {}) {
       } catch { return reply(400,{error:'invalid_json'}); } finally {reader?.releaseLock();}
       const auth=await authenticate(event);
       if(auth.refreshedSession) for(const cookie of sessionCookies(auth.refreshedSession)) headers.append('set-cookie',cookie);
-      return reply(200,await executePeCourse(input,auth.student.id,role,{rpc:callRpc}));
+      return reply(200,await executePeCourse(input,auth.student.id,role,{rpc:callRpc,video:deps.video||{}}));
     } catch(error) {const result=peCoursePublicError(error);return reply(result.status,result.body);}
   };
 }

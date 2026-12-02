@@ -5,7 +5,8 @@ import {randomUUID} from 'node:crypto';
 import {PE_COURSE_DEFINITION,PE_COURSE_UNITS} from '../config/nmls/pe-course-definition.mjs';
 import {peCourseFixture,ids} from './helpers/pe-course-fixture.mjs';
 import {definePeFinalBank,drawPeFinalAttempt,projectPeFinal,gradePeFinal,peFinalCandidateDigest} from '../lib/nmls-pe-final-domain.mjs';
-import {executePeFinal} from '../netlify/functions/_lib/nmls-pe-final-service.mjs';
+import {executePeFinal,PE_FINAL_ELIGIBILITY,validatePeFinalEligibility} from '../netlify/functions/_lib/nmls-pe-final-service.mjs';
+import {PE_DELIVERY_RULES} from '../config/nmls/pe-delivery-model.mjs';
 import {createPeFinalHandler} from '../netlify/functions/_lib/nmls-pe-final-http.mjs';
 import {createPeCourseHandler} from '../netlify/functions/_lib/nmls-pe-course-http.mjs';
 import {pathToFileURL} from 'node:url';
@@ -28,7 +29,18 @@ test('PE private final domain: 50-item blueprint, draw, grading and strict priva
  const broken=structuredClone(candidate);broken.items[1].id=broken.items[0].id;assert.throws(()=>definePeFinalBank(broken),/item_invalid/);
 });
 
-test('Protected private final SQL lifecycle requires teaching, checks and current server prerequisites',{skip:!process.env.PE_PGLITE_MODULE&&process.env.PE_COURSE_NATIVE_CI!=='1'},async t=>{
+test('PE final eligibility matches the owner decision and the readback must carry each missing hold',()=>{
+ assert.deepEqual(PE_FINAL_ELIGIBILITY,{unitsComplete:PE_COURSE_UNITS.length,assignmentsReviewed:PE_DELIVERY_RULES.instructorReviewedAssignmentUnits.length,moduleQuizzesPassed:new Set(PE_COURSE_UNITS.map(u=>u.module)).size,finalCasesDone:PE_DELIVERY_RULES.finalCaseUnits.length});
+ assert.deepEqual(PE_FINAL_ELIGIBILITY,{unitsComplete:25,assignmentsReviewed:5,moduleQuizzesPassed:8,finalCasesDone:2});
+ const full={unitsComplete:25,assignmentsReviewed:5,moduleQuizzesPassed:8,finalCasesDone:2};
+ assert.deepEqual(validatePeFinalEligibility(full,[]),full);
+ assert.throws(()=>validatePeFinalEligibility({...full,moduleQuizzesPassed:7},[]),/unavailable/,'A short count without its hold is refused');
+ assert.doesNotThrow(()=>validatePeFinalEligibility({...full,moduleQuizzesPassed:7},['module_quizzes_required']));
+ assert.throws(()=>validatePeFinalEligibility({...full,assignmentsReviewed:6},['assignments_required']),/unavailable/);
+ assert.throws(()=>validatePeFinalEligibility({...full,learningChecks:25},[]),/unavailable/);
+});
+
+test('Protected private final SQL lifecycle requires units, reviewed assignments, module quizzes, final cases and current server prerequisites',{skip:!process.env.PE_PGLITE_MODULE&&process.env.PE_COURSE_NATIVE_CI!=='1'},async t=>{
  const f=await peCourseFixture();t.after(()=>f.db.close());await f.enable();await f.db.exec(await fs.readFile(new URL('../database/drafts/pe-final-assessment.sql',import.meta.url),'utf8'));
  const rpc=async(name,args)=>{assert.equal(name,'pe_final_command');return f.db.transaction(async tx=>{await tx.exec('set local role service_role');return(await tx.query('select pe_final_command($1,$2,$3,$4) result',[args.p_actor,args.p_role,args.p_request,args.p_candidate])).rows[0].result;});};
  const direct=async(actor,input,candidate=null)=>{const {actorId:ignored,...request}=input;return rpc('pe_final_command',{p_actor:actor,p_role:actor===ids.instructor?'instructor':'student',p_request:{...request,courseHash:PE_COURSE_DEFINITION.contentHash,bankDigest:bank.digest},p_candidate:candidate});};
@@ -45,33 +57,37 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
  await f.db.query('insert into pe_final_settings(singleton,enabled,course_hash,bank_digest) values(true,true,$1,$2)',[PE_COURSE_DEFINITION.contentHash,bank.digest]);
  for(const item of bank.items)await f.db.query('insert into pe_final_bank_items values($1,$2,$3,$4,$5)',[bank.digest,item.id,item.unitId,item.moduleId,item.correctChoice]);
  await t.test('browser may not supply grade, eligibility, bank or another actor',async()=>{
-  const s=await state(ids.a);assert.ok(s.holds.includes('identity_required'));assert.ok(s.holds.includes('teaching_required'));assert.ok(s.holds.includes('learning_checks_required'));
+  const s=await state(ids.a);assert.ok(s.holds.includes('identity_required'));
+  for(const hold of ['teaching_required','assignments_required','module_quizzes_required','final_cases_required'])assert.ok(s.holds.includes(hold),hold);
+  assert.deepEqual(s.eligibility,{unitsComplete:0,assignmentsReviewed:0,moduleQuizzesPassed:0,finalCasesDone:0});assert.equal(Object.hasOwn(s,'checks'),false);
+  await assert.rejects(()=>call(ids.a,request('submit_check',{actorId:ids.a,requestId:randomUUID(),expectedRevision:0,unitId:'1A',teachingRevisionId:randomUUID(),previousCheckId:null,text})),/invalid_request/,'The retired learning-check operation is refused');
   await assert.rejects(()=>write(ids.a,'begin'),/prerequisites_required/);
   await assert.rejects(()=>call(ids.a,{...request('snapshot'),grade:{passed:true}}),/invalid_request/);
   await assert.rejects(()=>call(ids.a,request('begin',{actorId:ids.b,requestId:randomUUID(),expectedRevision:0})),/access_denied/);
   await assert.rejects(()=>state(ids.forged),/access_denied/);
  });
  const revisions={};
- await t.test('all 25 revised teaching units still do not bypass check/identity/ROCS/policy gates',async()=>{
-  for(const unit of PE_COURSE_UNITS){
-   const initial={};
-   revisions[unit.unit]=await f.completeUnit(ids.a,unit.unit,text);
-  }
-  const s=await state(ids.a);assert.equal(s.holds.includes('teaching_required'),false);assert.ok(s.holds.includes('learning_checks_required'));await assert.rejects(()=>write(ids.a,'begin'),/prerequisites_required/);
+ await t.test('all 25 units, five reviewed assignments and both final cases still need the module quizzes',async()=>{
+  for(const unit of PE_COURSE_UNITS)revisions[unit.unit]=await f.completeUnit(ids.a,unit.unit,text);
+  const s=await state(ids.a);assert.deepEqual(s.eligibility,{unitsComplete:25,assignmentsReviewed:5,moduleQuizzesPassed:0,finalCasesDone:2});
+  for(const hold of ['teaching_required','assignments_required','final_cases_required'])assert.equal(s.holds.includes(hold),false,hold);
+  assert.ok(s.holds.includes('module_quizzes_required'));await assert.rejects(()=>write(ids.a,'begin'),/prerequisites_required/);
  });
- const checks={};
- await t.test('learner checks and actual instructor dispositions preserve lineage and revision requests',async()=>{
-  for(const unit of PE_COURSE_UNITS){
-   const check=await write(ids.a,'submit_check',{unitId:unit.unit,teachingRevisionId:revisions[unit.unit],previousCheckId:null,text});checks[unit.unit]=check.receiptId;
-   assert.equal(check.checks.find(c=>c.id===check.receiptId).courseId,ids.course,'Actual SQL producer includes course scope in every check');
-   await write(ids.instructor,'review_check',{checkId:check.receiptId,decision:unit.unit==='1A'?'revise':'accepted',text});
-  }
-  assert.ok((await state(ids.a)).holds.includes('learning_checks_required'));
-  const revised=await write(ids.a,'submit_check',{unitId:'1A',teachingRevisionId:revisions['1A'],previousCheckId:checks['1A'],text:text+' This revision addresses the instructor correction.'});checks['1A']=revised.receiptId;
-  await write(ids.instructor,'review_check',{checkId:revised.receiptId,decision:'accepted',text});
-  assert.equal((await state(ids.a)).holds.includes('learning_checks_required'),false);
-  await assert.rejects(()=>f.db.query("update pe_final_checks set body='changed'"),/immutable/);
-  await assert.rejects(()=>write(ids.b,'review_check',{checkId:revised.receiptId,decision:'accepted',text}),/invalid_request/);
+ await t.test('only the assigned instructor\'s feedback counts as a reviewed assignment',async()=>{
+  const counted=async instructor=>(await f.db.query("select pe_final_eligibility(r.id,$1,jsonb_populate_record(r,jsonb_build_object('assigned_instructor_id',$3::uuid))) e from pe_course_rosters r where r.id=$2",[ids.a,ids.course,instructor])).rows[0].e.assignmentsReviewed;
+  assert.equal(await counted(ids.instructor),5);
+  // Break the rule once: the same feedback counted against a different assigned instructor.
+  assert.equal(await counted(ids.forged),0);
+ });
+ await t.test('module quizzes: a failed quiz and seven of eight passed both keep the final locked',async()=>{
+  const modules=[...new Set(PE_COURSE_UNITS.map(u=>u.module))];
+  await f.advance(1000);
+  const failedQuiz=await f.passQuiz(ids.a,'PE01',0);assert.equal(failedQuiz.outcome.passed,false);
+  assert.equal((await state(ids.a)).eligibility.moduleQuizzesPassed,0,'A failed quiz is not counted');
+  for(const m of modules.slice(0,7))await f.passQuiz(ids.a,m);
+  let s=await state(ids.a);assert.equal(s.eligibility.moduleQuizzesPassed,7);assert.ok(s.holds.includes('module_quizzes_required'));
+  await f.passQuiz(ids.a,modules[7]);
+  s=await state(ids.a);assert.equal(s.eligibility.moduleQuizzesPassed,8);assert.equal(s.holds.includes('module_quizzes_required'),false);
  });
  await t.test('only synthetic fixture prerequisites can release this private test; no credit flag changes',async()=>{
   await f.db.exec('update pe_final_settings set source_review_verified=true');
@@ -81,7 +97,16 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
   await f.db.query("update pe_final_prerequisites set delivery_policy_id='pe-oil-restriction-draft-v1',delivery_policy_reference='SYNTHETIC-POLICY-NOT-APPROVAL' where course_id=$1 and actor_id=$2",[ids.course,ids.a]);
   assert.ok((await state(ids.a)).holds.includes('rocs_required'));
   await f.db.query('update pe_final_prerequisites set rocs_accepted_at=(select opens_at from pe_course_rosters where id=$1) where actor_id=$2',[ids.course,ids.a]); // Synthetic prior-course consent fixture, not a real acknowledgment.
-  assert.deepEqual((await state(ids.a)).holds,[]);
+  const ready=await state(ids.a);assert.deepEqual(ready.holds,[]);
+  // The learner's exam closes no later than the end of their own track. Break it once by
+  // shortening the started track (bypassing its guard as a superuser fixture only).
+  const trackEnd=new Date(Date.parse(ready.serverAt)+2*3600000).toISOString();
+  await f.db.exec('alter table pe_course_learner_tracks disable trigger user');
+  await f.db.query('update pe_course_learner_tracks set ends_at=$1 where course_id=$2 and actor_id=$3',[trackEnd,ids.course,ids.a]);
+  assert.equal(Date.parse((await direct(ids.a,request('snapshot'))).closesAt),Date.parse(trackEnd));
+  await f.db.query("update pe_course_learner_tracks set ends_at='2026-10-15T07:00Z' where course_id=$1 and actor_id=$2",[ids.course,ids.a]);
+  await f.db.exec('alter table pe_course_learner_tracks enable trigger user');
+  assert.equal(Date.parse((await direct(ids.a,request('snapshot'))).closesAt),Date.parse('2026-10-15T07:00Z'));
   const unreviewed=definePeFinalBank(candidate);await assert.rejects(async()=>call(ids.a,request('begin',{actorId:ids.a,requestId:randomUUID(),expectedRevision:(await state(ids.a)).revision}),unreviewed),/content_changed|prerequisites_required/);
  });
  await t.test('provider interpretation requires its own matching policy ID and review reference',async()=>{
@@ -104,10 +129,8 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
   await f.db.query("update pe_course_members set active=false where actor_id=$1 and cohort_id=(select id from pe_course_cohorts where course_id=$2 and unit_id='1B')",[ids.a,ids.course]);await rejectCurrent('teaching_required');await f.db.query("update pe_course_members set active=true where actor_id=$1 and cohort_id=(select id from pe_course_cohorts where course_id=$2 and unit_id='1B')",[ids.a,ids.course]);
   await f.db.query("update students set account_status='locked' where id=$1",[ids.instructor]);await rejectCurrent('instructor_required');await f.db.query("update students set account_status='active' where id=$1",[ids.instructor]);
   await assert.rejects(()=>f.db.query('update pe_course_rosters set assigned_instructor_id=$1 where id=$2',[ids.forged,ids.course]),/cohort_evidence_pinned/);
-  // Simulate a trusted administrative change to latest evidence. Student HTTP
-  // normally forbids adding a check while the final is active.
-  const inserted=(await f.db.query("insert into pe_final_checks(course_id,unit_id,actor_id,teaching_revision_id,previous_check_id,body,created_at) values($1,'1A',$2,$3,$4,$5,pe_course_now()) returning id",[ids.course,ids.a,revisions['1A'],checks['1A'],text+' Reopened teaching evidence.'])).rows[0].id;
-  await rejectCurrent('learning_checks_required');await write(ids.instructor,'review_check',{checkId:inserted,decision:'accepted',text});checks['1A']=inserted;
+  // Withdrawn evidence for an assignment unit or a final case reopens its hold.
+  for(const [unit,hold] of [['3A','assignments_required'],['8B','final_cases_required']]){await f.db.query('update pe_course_cohorts set enabled=false where course_id=$1 and unit_id=$2',[ids.course,unit]);await rejectCurrent(hold);await f.db.query('update pe_course_cohorts set enabled=true where course_id=$1 and unit_id=$2',[ids.course,unit]);}
  });
  await t.test('actual final client restores 25 selected answers and clears protected content on account change',{skip:!process.env.PE_JSDOM_MODULE},async()=>{
   const {JSDOM}=await import(pathToFileURL(process.env.PE_JSDOM_MODULE));
@@ -119,7 +142,7 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
   race.setMono(3599500);race.tick();race.slowCourseResponses();race.w.document.getElementById('policyResume').click();await until(()=>race.w.document.querySelectorAll('#questions fieldset').length===25);const settledCourses=race.courseResponses();held.release();await until(()=>race.courseResponses()>settledCourses);assert.equal(race.w.document.querySelectorAll('#questions fieldset').length,25,'Older snapshot must leave the current active form intact before expiry');race.setMono(3600500);race.tick();assert.equal(race.w.document.querySelectorAll('#questions input').length,0,'Discarded older no-attempt snapshot must not clear the active attempt deadline');assert.equal(race.w.document.getElementById('workspace').hidden,true);
   const a=await create();t.after(()=>a.dom.window.close());const radios=[...a.w.document.querySelectorAll('#questions fieldset')];for(const field of radios){field.querySelector('input').checked=true;}a.w.document.getElementById('examForm').dispatchEvent(new a.w.Event('change'));
   const saved=Object.fromEntries(Object.keys(a.w.sessionStorage).map(k=>[k,a.w.sessionStorage.getItem(k)]));const restored=await create(saved);t.after(()=>restored.dom.window.close());assert.equal(restored.w.document.querySelectorAll('#questions input:checked').length,25);
-  restored.w.document.getElementById('checkResponse').value='Prior learner private draft';restored.w.document.getElementById('grade').textContent='Prior learner private result';restored.changeActor();restored.w.document.getElementById('refresh').click();await until(()=>restored.w.document.getElementById('workspace').hidden);assert.equal(restored.w.document.querySelectorAll('#questions input').length,0);assert.equal(restored.w.document.getElementById('checkResponse').value,'');for(const id of ['grade','summary','holds','checkPrompt','checkUnit'])assert.equal(restored.w.document.getElementById(id).textContent,'');
+  assert.equal(restored.w.document.querySelectorAll('#eligibility li').length,4);restored.w.document.getElementById('grade').textContent='Prior learner private result';restored.changeActor();restored.w.document.getElementById('refresh').click();await until(()=>restored.w.document.getElementById('workspace').hidden);assert.equal(restored.w.document.querySelectorAll('#questions input').length,0);for(const id of ['grade','summary','holds','eligibility'])assert.equal(restored.w.document.getElementById(id).textContent,'');
  });
  await t.test('a later policy clock suppresses an active form past its own expiry',async()=>{
   const context=await direct(ids.a,request('snapshot'));const expires=context.attempt.expiresAt;
@@ -143,9 +166,13 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
   assert.equal(result.attempt,null);assert.equal(Object.hasOwn(result,'previousAnswers'),false);
   await assert.rejects(()=>f.db.query("update pe_final_attempts set grade='{}' where id=$1",[first.attempt.attemptId]),/attempt_immutable/);
  });
- await t.test('retake requires fresh instructor-accepted checks for missed modules, then draws zero repeated items',async()=>{
-  const failed=(await state(ids.a)).grade;await assert.rejects(()=>write(ids.a,'begin'),/prerequisites_required/);await f.advance(1000);
-  for(const unit of PE_COURSE_UNITS.filter(u=>failed.remediationModules.includes(u.module))){const check=await write(ids.a,'submit_check',{unitId:unit.unit,teachingRevisionId:revisions[unit.unit],previousCheckId:checks[unit.unit],text:text+' Remediation after the failed assessment.'});checks[unit.unit]=check.receiptId;await write(ids.instructor,'review_check',{checkId:check.receiptId,decision:'accepted',text});}
+ await t.test('retake requires each missed module quiz passed again after the result, then draws zero repeated items',async()=>{
+  const failed=(await state(ids.a)).grade;assert.ok(failed.remediationModules.length>0);
+  // Quizzes passed before the result do not count for remediation.
+  assert.ok((await state(ids.a)).holds.includes('remediation_required'));await assert.rejects(()=>write(ids.a,'begin'),/prerequisites_required/);await f.advance(1000);
+  for(const m of failed.remediationModules.slice(0,-1))await f.passQuiz(ids.a,m);
+  if(failed.remediationModules.length>1){assert.ok((await state(ids.a)).holds.includes('remediation_required'),'One module still unremediated');}
+  await f.passQuiz(ids.a,failed.remediationModules.at(-1));assert.equal((await state(ids.a)).holds.includes('remediation_required'),false);
   await assert.rejects(()=>direct(ids.a,beginRequest),/attempt_conflict/,'A now-eligible retake cannot recover the old already-graded form');
   const second=await write(ids.a,'begin');assert.equal(second.attempt.attemptNumber,2);assert.equal(second.attempt.questions.filter(q=>firstForm.questionIds.includes(q.id)).length,0);
   const form=(await f.db.query('select form from pe_final_attempts where id=$1',[second.attempt.attemptId])).rows[0].form;
@@ -154,7 +181,7 @@ test('Protected private final SQL lifecycle requires teaching, checks and curren
  });
  await t.test('revocation denies even the completed private assessment and instructor access is scoped',async()=>{
   await f.db.query('update pe_course_roster_members set active=false where course_id=$1 and actor_id=$2',[ids.course,ids.a]);await assert.rejects(()=>state(ids.a),/access_denied/);
-  const instructor=await state(ids.instructor);assert.equal(instructor.checks.length>25,true);assert.equal(instructor.attempt,null);
+  const instructor=await state(ids.instructor);assert.equal(Object.hasOwn(instructor,'checks'),false);assert.ok(instructor.eligibility);assert.equal(instructor.attempt,null);
  });
  await t.test('an expired exposure is terminal and cannot be reopened by a later clock regression',async()=>{
   // Manufactured historical exposure for isolated expiration mechanics only;

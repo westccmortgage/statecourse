@@ -28,3 +28,18 @@ test('checked-in AI review evidence matches the exact bank and preserves release
  assert.equal(packet.bankFileSha256,review.candidateFileSha256);assert.equal(packet.reports.length,2);assert.equal(packet.reports[1].review.reviewedBankSha256,review.candidateFileSha256);assert.deepEqual(packet.reports[1].review.blockingRevisedItemIds,[]);
  const bank=definePeFinalBank(candidate,{review});assert.equal(bank.sourceReviewComplete,true);assert.equal(bank.humanReviewed,false);assert.equal(bank.creditEligible,false);assert.ok(review.limitations.some(s=>s.includes('eCFR')));assert.ok(review.limitations.some(s=>s.includes('Human mortgage SME')));
 });
+// The protected exam bank must never be published. dist/ is the Netlify publish directory made
+// by site/build.sh; run the build first for this test to read it.
+const distRoot=new URL('../dist/',import.meta.url);
+const distBuilt=await fs.stat(distRoot).then(()=>true,()=>false);
+test('built dist/ holds no protected PE final bank file, ID, stem or key',{skip:distBuilt?false:'dist/ not built: run bash site/build.sh'},async()=>{
+ const stems=candidate.items.map(i=>normalize(i.stem||i.prompt||'')).filter(s=>s.length>40);
+ let files=0;
+ const visit=async directory=>{for(const entry of await fs.readdir(directory,{withFileTypes:true})){const target=new URL(entry.name+(entry.isDirectory()?'/':''),directory);if(entry.isDirectory()){assert.notEqual(entry.name,'pe-final-bank');await visit(target);continue;}files++;
+  assert.notEqual(entry.name,'bank-candidate.json',target.pathname);assert.notEqual(entry.name,'source-review-evidence.json',target.pathname);
+  if(!/\.(html|js|mjs|json|md|txt|css|xml|csv)$/i.test(entry.name))continue;
+  const raw=(await fs.readFile(target)).toString('utf8');
+  for(const item of candidate.items)assert.equal(raw.includes(item.id),false,`${item.id} in ${target.pathname}`);
+  const n=normalize(raw);for(const stem of stems)assert.equal(n.includes(stem),false,`protected stem in ${target.pathname}`);}};
+ await visit(distRoot);assert.ok(files>0);
+});

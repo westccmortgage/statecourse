@@ -34,6 +34,7 @@ import { MODULE_12_BLOCKS as LOA_12 } from "./texas/law-of-agency-module-12-bloc
 import { nmlsCurriculumSummary } from "../netlify/functions/_lib/nmls-readiness.mjs";
 import { NMLS_TRAINING_COURSE } from "./nmls-course-identity.mjs";
 import { testDeliveries } from "./test-fixtures/console-test-course.mjs";
+import { peVideoDeliveries } from "./nmls/pe-course-video.mjs";
 
 /* Only this type may carry a video. Every other screen type either scores a response or
    exists to be reviewed against one, and the release condition excludes all of them. */
@@ -72,7 +73,7 @@ function nmlsDeliveries() {
 }
 
 const DELIVERIES = Object.freeze(
-  [...CALIFORNIA_DELIVERIES, ...TEXAS_DELIVERIES, ...LAW_OF_AGENCY, ...nmlsDeliveries(), ...testDeliveries()]
+  [...CALIFORNIA_DELIVERIES, ...TEXAS_DELIVERIES, ...LAW_OF_AGENCY, ...nmlsDeliveries(), ...peVideoDeliveries(), ...testDeliveries()]
     .map(normalize)
     .filter(Boolean),
 );

@@ -3,7 +3,7 @@ import { requireStaff } from './staff-session.mjs';
 import { requireSameOrigin } from './http.mjs';
 import { rpc } from './db.mjs';
 import { peCoursePublicError } from './nmls-pe-course-service.mjs';
-import { executePeQuestion } from './nmls-pe-question-service.mjs';
+import { executePeQuestion, executePeNotice } from './nmls-pe-question-service.mjs';
 
 // Same boundary as the teaching workbench endpoint: default-off flag, POST only, same
 // origin, small JSON body, the learner's own session or a named instructor's staff session.
@@ -30,7 +30,8 @@ export function createPeQuestionHandler(role, deps = {}) {
       let input; try { input = JSON.parse(raw); } catch { return reply(400, { error: 'invalid_json' }); }
       const auth = await authenticate(event);
       if (auth.refreshedSession) for (const cookie of sessionCookies(auth.refreshedSession)) headers.append('set-cookie', cookie);
-      return reply(200, await executePeQuestion(input, auth.student.id, role, { rpc: callRpc }));
+      const run = typeof input?.operation === 'string' && input.operation.startsWith('notice-') ? executePeNotice : executePeQuestion;
+      return reply(200, await run(input, auth.student.id, role, { rpc: callRpc }));
     } catch (error) { const result = peCoursePublicError(error); return reply(result.status, result.body); }
   };
 }

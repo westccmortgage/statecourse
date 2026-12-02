@@ -7,6 +7,7 @@ import path from 'node:path';
 import {launchPe03BrowserDriver} from '../helpers/pe03-browser-driver.mjs';
 import {peCourseFixture,ids} from '../helpers/pe-course-fixture.mjs';
 import {PE_COURSE_UNITS} from '../../config/nmls/pe-course-definition.mjs';
+import {sectionChecksFor} from '../../config/nmls/pe-course-checks.mjs';
 import {createPeCourseHandler} from '../../netlify/functions/_lib/nmls-pe-course-http.mjs';
 import {validatePeCourseState} from '../../netlify/functions/_lib/nmls-pe-course-service.mjs';
 if(process.env.PE_COURSE_NATIVE_CI!=='1')throw new Error('Native course acceptance required');
@@ -17,7 +18,8 @@ await f.db.exec(`update pe_course_rosters set timezone='UTC',opens_at=date_trunc
  update pe_course_cohorts set timezone='UTC',opens_at=date_trunc('day',clock_timestamp() at time zone 'UTC') at time zone 'UTC',closes_at=(date_trunc('day',clock_timestamp() at time zone 'UTC')+interval '14 days') at time zone 'UTC';
  create or replace function pe_course_now() returns timestamptz language sql volatile set search_path=public,pg_temp as $$select clock_timestamp()$$;`);
 let origin,drop=false,held=null;
-const handler=role=>createPeCourseHandler(role,{enabled:()=>true,rpc:f.rpc,authenticate:async event=>{const actor=ids[event.headers.cookie?.match(/pe-fixture-actor=([a-z]+)/)?.[1]];if(!actor)throw new Error('student_auth_required');return {student:{id:actor}};}});
+// No hosted video lookup: every unit shows the no-video state and carries on with reading.
+const handler=role=>createPeCourseHandler(role,{enabled:()=>true,rpc:f.rpc,video:{lookup:async()=>null},authenticate:async event=>{const actor=ids[event.headers.cookie?.match(/pe-fixture-actor=([a-z]+)/)?.[1]];if(!actor)throw new Error('student_auth_required');return {student:{id:actor}};}});
 const student=handler('student'),instructor=handler('instructor');
 const server=createServer(async(req,res)=>{try{
  const url=new URL(req.url,origin);
@@ -30,7 +32,7 @@ const server=createServer(async(req,res)=>{try{
   res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;
  }
  if(url.pathname==='/away'){res.end('<!doctype html><title>Away</title><p>Local background-tab fixture</p>');return;}
- const files={'/student/pe-course/reading.mjs':'student/pe-course/reading.mjs','/student/pe-course/pe-oil-controls.mjs':'student/pe-course/pe-oil-controls.mjs','/student/pe-course/':'student/pe-course/index.html','/student/pe-course/course.mjs':'student/pe-course/course.mjs','/student/pe-course/course.css':'student/pe-course/course.css','/staff/action-proof.js':'staff/action-proof.js','/staff/security.css':'staff/security.css'};
+ const files={'/student/pe-course/reading.mjs':'student/pe-course/reading.mjs','/student/pe-course/checks.mjs':'student/pe-course/checks.mjs','/student/pe-course/video.mjs':'student/pe-course/video.mjs','/student/pe-course/pe-oil-controls.mjs':'student/pe-course/pe-oil-controls.mjs','/student/pe-course/':'student/pe-course/index.html','/student/pe-course/course.mjs':'student/pe-course/course.mjs','/student/pe-course/course.css':'student/pe-course/course.css','/staff/action-proof.js':'staff/action-proof.js','/staff/security.css':'staff/security.css'};
  const file=files[url.pathname];if(!file){res.writeHead(404).end();return;}
  res.setHeader('content-type',/\.m?js$/.test(file)?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(await fs.readFile(new URL('../../public/statecourse/'+file,import.meta.url)));
  }catch(e){report.errors.push(e.message);res.writeHead(500).end('local fixture error');}});
@@ -49,13 +51,38 @@ try{
  // never a real 1,000-minute course duration or learner timing validation.
  await f.db.exec("update pe_course_test_clock set now_at=clock_timestamp();create or replace function pe_course_now() returns timestamptz language sql volatile set search_path=public,pg_temp as $$select now_at from pe_course_test_clock$$;");
  await a.page.locator('#policyBreak').click();await a.page.waitForFunction(()=>document.getElementById('activity').hidden);assert.equal(await a.page.locator('#lesson').textContent(),'');await f.advance(620000);await a.page.locator('#policyResume').click();await a.page.locator('#activity').waitFor({state:'visible'});report.checks.push('Server-pinned break clears source display and resumes after the excluded synthetic break interval');
- const unit=PE_COURSE_UNITS[0];await f.observeTo(ids.a,'1A',unit.initialMinimumMs);await a.page.locator('#refresh').click();await a.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='submit');
+ // Reading-first flow (owner decision 2026-12-01). 1A: section checks in the page, wrong answer
+ // then right, then complete. No writing and no other learner's work in a non-assignment unit.
+ const answerChecks=async(page,unitId)=>{
+  for(const item of sectionChecksFor(unitId)){
+   const box=page.locator(`[data-item="${item.id}"]`);await box.waitFor();
+   for(let i=0;i<60&&!(await box.locator('input').count());i++){await page.locator('#readingContinue').click();}
+   const wrong=['A','B','C','D'].find(c=>c!==item.correctChoice);
+   await box.locator(`input[value="${wrong}"]`).check();await box.locator('[data-action=check]').click();await box.locator('.check-feedback').waitFor();
+   assert.equal(await box.locator('.check-passed').count(),0);
+   await box.locator(`input[value="${item.correctChoice}"]`).check();await box.locator('[data-action=check]').click();await box.locator('.check-passed').waitFor();
+  }
+ };
+ const unit=PE_COURSE_UNITS[0];await f.observeTo(ids.a,'1A',unit.plannedMs);await a.page.locator('#refresh').click();await idle(a.page);
+ assert.equal(await a.page.locator('#response').isVisible(),false,'no writing in a non-assignment unit');
+ await a.page.waitForFunction(()=>document.getElementById('unitVideo').textContent.includes('not available yet'));report.checks.push('Unit works with no released video');
+ await answerChecks(a.page,'1A');await a.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='complete');
+ await a.page.locator('#send').click();await a.page.waitForFunction(()=>document.getElementById('progress').textContent.includes('Stage: complete'));await idle(a.page);
+ report.checks.push('Section checks graded on the server: wrong answer explains the option, right answer passes, then the unit completes');
+ // 3A: the written assignment, with original-ID recovery of a lost response, then the
+ // assigned instructor's feedback. Learner B never sees learner A's assignment.
+ for(const u of ['1B','1C','2A','2B','2C'])await f.completeUnit(ids.a,u,'Synthetic fictional work. No personal or borrower data.');
+ const assignment=PE_COURSE_UNITS.find(u=>u.unit==='3A');await f.observeTo(ids.a,'3A',assignment.initialMinimumMs);
+ await a.page.locator('#unit').selectOption('3A');await a.page.waitForFunction(()=>document.getElementById('title').textContent.includes('3A'));await a.page.locator('#refresh').click();await a.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='submit');
  const text='Fictional role map distinguishes document receipt, missing evidence, the decision owner and an unresolved clearance. No personal or borrower data.';
- await a.page.locator('#response').fill(text);drop=true;await a.page.locator('#send').click();await a.page.waitForFunction(()=>document.getElementById('status').textContent.includes('interrupted'));drop=false;await a.page.reload();await a.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='peer');await idle(a.page);assert.equal((await f.db.query("select count(*)::int n from pe_course_events where actor_id=$1 and kind='submit'",[ids.a])).rows[0].n,1);
- const b=await actorPage('b');await f.observeTo(ids.b,'1A',unit.initialMinimumMs);await b.page.locator('#refresh').click();await b.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='submit');await b.page.locator('#response').fill(text);await b.page.locator('#send').click();await b.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='peer');await idle(b.page);await b.page.locator('#response').fill('I challenge the unsupported clearance claim: which authorized reviewer and source establish that all conditions are satisfied?');await b.page.locator('#send').click();await idle(b.page);
- const staff=await actorPage('instructor');await staff.page.locator('#response').fill('Retain the original map, address the named peer challenge, and revise the handoff to identify the unresolved evidence and next decision owner.');await staff.page.locator('#send').click();await idle(staff.page);
- await focusPage(a);await a.page.locator('#refresh').click();await idle(a.page);assert.equal(await a.page.locator('#contribution').getAttribute('data-operation'),'peer');await a.page.locator('#response').fill('Your map correctly names the responsible reviewer. Ask which specific record supports clearance before describing the remaining condition as satisfied.');await a.page.locator('#send').click();await a.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='revise');await idle(a.page);assert.equal(await a.page.locator('#send').isEnabled(),false);
- await f.observeTo(ids.a,'1A',unit.plannedMs);await a.page.locator('#refresh').click();await idle(a.page);await a.page.locator('#response').fill('Revision: the initial clearance wording exceeded the supplied evidence. I retain that original, name the missing review, and route the unresolved decision to the correct owner.');await a.page.locator('#send').click();await a.page.waitForFunction(()=>document.getElementById('progress').textContent.includes('revised-noncredit'));await idle(a.page);report.checks.push('Original-ID lost-response recovery, adverse-order peer/feedback, planned-threshold revision and immutable lineage');
+ await a.page.locator('#response').fill(text);drop=true;await a.page.locator('#send').click();await a.page.waitForFunction(()=>document.getElementById('status').textContent.includes('interrupted'));drop=false;await a.page.reload();await focusPage(a);
+ await a.page.locator('#unit').selectOption('3A');await a.page.waitForFunction(()=>document.getElementById('title').textContent.includes('3A'));await idle(a.page);
+ assert.equal((await f.db.query("select count(*)::int n from pe_course_events where actor_id=$1 and kind='submit'",[ids.a])).rows[0].n,1);
+ const b=await actorPage('b');await b.page.locator('#unit').selectOption('3A');await idle(b.page);assert.equal((await b.page.content()).includes(text),false,'learner B never sees learner A');
+ const staff=await actorPage('instructor');await staff.page.locator('#unit').selectOption('3A');await staff.page.waitForFunction(()=>document.getElementById('contribution').dataset.operation==='feedback'&&document.getElementById('target').options.length===1);
+ await staff.page.locator('#response').fill('Name the specific record that supports clearance and route the unresolved condition to its decision owner.');await staff.page.locator('#send').click();await idle(staff.page);
+ assert.equal((await f.db.query("select count(*)::int n from pe_course_events where actor_id=$1 and kind='feedback'",[ids.instructor])).rows[0].n,1);
+ report.checks.push('Original-ID lost-response recovery of a written assignment, assigned-instructor feedback, no learner-to-learner exposure');
  let release;held={started:false,wait:new Promise(r=>{release=r;})};const capture=held;
  await a.page.evaluate(()=>{const event=new Event('pageshow');Object.defineProperty(event,'persisted',{value:true});window.dispatchEvent(event);});
  while(!capture.started)await new Promise(r=>setTimeout(r,10));await a.page.locator('#unit').selectOption('1B');await a.page.waitForFunction(()=>document.getElementById('title').textContent.includes('1B'));await idle(a.page);release();await a.page.waitForTimeout(100);assert.match(await a.page.locator('#title').innerText(),/1B/);await a.page.goBack();await a.page.waitForFunction(()=>document.getElementById('title').textContent.includes('1A'));await idle(a.page);report.checks.push('Delayed old-unit response rejected; Back restores current unit');
@@ -72,11 +99,11 @@ try{
    const {unit,...raw}=u;const expectedUnit=PE_COURSE_UNITS.find(x=>x.unit===raw.cohort.unitId);
    assert.deepEqual(unit,expectedUnit);assert.equal(raw.cohort.assignedInstructorId,ids.instructor);
    validatePeCourseState(raw,ids[actor],role,ids.course,expectedUnit);
-   if(actor==='a')assert.equal(raw.evidence.some(e=>e.actorId===ids.b&&['observe','revise'].includes(e.kind)),false);
+   if(actor==='a')assert.equal(raw.evidence.some(e=>e.actorId===ids.b),false);
   }
   const first=evidence.units.find(u=>u.unit.unit==='1A');
-  if(actor==='a'){assert.equal(first.stage,'revised-noncredit');assert.equal(evidence.progress.revisedUnits,1);}
-  assert.equal(first.evidence.filter(e=>e.actorId===ids.a&&e.kind==='revise').length,1);
+  if(actor==='a')assert.equal(first.stage,'complete');
+  assert.equal(JSON.stringify(evidence).includes('"peer"'),false,'retired peer prompt not exported');
  }
  report.checks.push('Actual downloaded 25-unit learner/instructor exports and 390×844 layout');report.completed=true;
 }finally{await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));for(const driver of drivers)await driver.close();await new Promise(resolve=>server.close(resolve));await f.db.close();}

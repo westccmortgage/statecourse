@@ -36,13 +36,14 @@ test('Private final native races and fresh-authority lock-wait checks',{skip:pro
  await t.test('student account revocation is read after the blocking authority update',async()=>{
   await lockWait({setup:c=>c.query("update students set account_status='locked' where id=$1",[ids.a]),request:beginRequest,expected:/access_denied/});await f.db.query("update students set account_status='active' where id=$1",[ids.a]);
  });
- await t.test('new nonaccepted evidence blocks submission before a score can persist',async()=>{
+ await t.test('membership withdrawn during the wait blocks submission before a score can persist',async()=>{
   const form=(await f.db.query('select form from pe_final_attempts where id=$1',[first.attempt.attemptId])).rows[0].form;
-  const req=f.request('submit',{actorId:ids.a,requestId:randomUUID(),expectedRevision:(await f.state(ids.a)).revision,attemptId:form.id,answers:f.answers(form,25)});let check;
+  const req=f.request('submit',{actorId:ids.a,requestId:randomUUID(),expectedRevision:(await f.state(ids.a)).revision,attemptId:form.id,answers:f.answers(form,25)});
+  const unit1A="(select id from pe_course_cohorts where course_id=$2 and unit_id='1A')";
   await lockWait({setup:c=>c.query('select 1 from pe_final_prerequisites where course_id=$1 and actor_id=$2 for update',[ids.course,ids.a]),request:req,
-   onBlocked:async c=>{check=(await c.query("insert into pe_final_checks(course_id,unit_id,actor_id,teaching_revision_id,previous_check_id,body,created_at) values($1,'1A',$2,$3,$4,'Synthetic reopened learning evidence after the first final began.',pe_course_now()) returning id",[ids.course,ids.a,f.revisions['1A'],f.checks['1A']])).rows[0].id;},expected:/prerequisites_required/});
+   onBlocked:c=>c.query(`update pe_course_members set active=false where actor_id=$1 and cohort_id=${unit1A}`,[ids.a,ids.course]),expected:/prerequisites_required/});
   assert.equal((await f.db.query('select grade from pe_final_attempts where id=$1',[form.id])).rows[0].grade,null);
-  await f.write(ids.instructor,'review_check',{checkId:check,decision:'accepted',text:'Synthetic instructor re-review accepts this reasoned response after the evidence was reopened.'});f.checks['1A']=check;
+  await f.db.query(`update pe_course_members set active=true where actor_id=$1 and cohort_id=${unit1A}`,[ids.a,ids.course]);
  });
  await t.test('concurrent conflicting submissions commit exactly one immutable grade',async()=>{
   const form=(await f.db.query('select form from pe_final_attempts where id=$1',[first.attempt.attemptId])).rows[0].form,revision=(await f.state(ids.a)).revision;
@@ -52,7 +53,7 @@ test('Private final native races and fresh-authority lock-wait checks',{skip:pro
   assert.equal((await f.db.query("select count(*)::int n from pe_final_receipts where actor_id=$1 and request->>'operation'='submit'",[ids.a])).rows[0].n,1);
   await assert.rejects(()=>f.db.query("update pe_final_attempts set grade='{}' where id=$1",[form.id]),/immutable/);report.checks.push('Concurrent submissions preserve one grade and one receipt');
  });
- const failed=(await f.state(ids.a)).grade;await f.prepareChecks({modules:failed.remediationModules});
+ const failed=(await f.state(ids.a)).grade;await f.passQuizzes(failed.remediationModules);
  const secondRequest=f.request('begin',{actorId:ids.a,requestId:randomUUID(),expectedRevision:(await f.state(ids.a)).revision});const second=await f.call(ids.a,secondRequest);
  assert.equal(second.attempt.questions.filter(q=>first.attempt.questions.some(x=>x.id===q.id)).length,0);
  await t.test('direct replay cannot expose a form after attempt expiry crossed during a row-lock wait',async()=>{

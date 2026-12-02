@@ -58,3 +58,36 @@ export async function executePeQuestion(input, actorId, role, { rpc }) {
   const result = await rpc('pe_course_question', { p_actor_id: actorId, p_role: role, p_request: request });
   return validatePeQuestionState(result, actorId, request.courseId, role);
 }
+
+// Instructor notices: new questions, written assignments and final cases on the assigned
+// roster (database/drafts/pe-course-instructor-notices.sql). Instructor only. A notice
+// carries no learner text; the work itself is read on the course page.
+const NOTICE_KINDS = ['question', 'assignment', 'final_case'];
+const UNIT = /^[1-8][A-E]$/;
+export function validatePeNoticeRequest(input, role) {
+  if (role !== 'instructor') throw new Error('pe_course_access_denied');
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype || !uuid(input.courseId)) invalid();
+  const keys = input.operation === 'notice-list' ? ['operation', 'courseId'] : input.operation === 'notice-seen' ? ['operation', 'courseId', 'seenThrough'] : invalid();
+  if (Reflect.ownKeys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) invalid();
+  if (input.operation === 'notice-seen' && (!Number.isSafeInteger(input.seenThrough) || input.seenThrough < 0)) invalid();
+  return input;
+}
+export function validatePeNoticeState(state, actorId, courseId) {
+  if (!exact(state, ['schemaVersion', 'courseId', 'actorId', 'serverAt', 'seenThrough', 'unread', 'notices']) || state.schemaVersion !== 1 || state.courseId !== courseId ||
+      state.actorId !== actorId || !Number.isFinite(Date.parse(state.serverAt)) || !Number.isSafeInteger(state.seenThrough) || state.seenThrough < 0 ||
+      !Number.isSafeInteger(state.unread) || state.unread < 0 || !Array.isArray(state.notices) || state.notices.length > 200) unavailable();
+  let last = 0;
+  for (const n of state.notices) {
+    if (!exact(n, ['sequence', 'kind', 'unitId', 'learnerId', 'createdAt', 'unread']) || !Number.isSafeInteger(n.sequence) || n.sequence <= last ||
+        !NOTICE_KINDS.includes(n.kind) || (n.kind === 'question' ? n.unitId !== null : !UNIT.test(n.unitId || '')) || !uuid(n.learnerId) ||
+        !Number.isFinite(Date.parse(n.createdAt)) || n.unread !== (n.sequence > state.seenThrough)) unavailable();
+    last = n.sequence;
+  }
+  if (state.notices.filter(n => n.unread).length > state.unread) unavailable();
+  return { courseId, actorId, serverAt: state.serverAt, seenThrough: state.seenThrough, unread: state.unread, notices: state.notices.map(n => ({ ...n })) };
+}
+export async function executePeNotice(input, actorId, role, { rpc }) {
+  if (!uuid(actorId)) throw new Error('pe_course_access_denied');
+  const request = validatePeNoticeRequest(input, role);
+  return validatePeNoticeState(await rpc('pe_course_notice_command', { p_actor_id: actorId, p_role: role, p_request: request }), actorId, request.courseId);
+}

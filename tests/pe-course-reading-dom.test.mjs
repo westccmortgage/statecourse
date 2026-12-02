@@ -12,6 +12,7 @@ const units=JSON.parse(await fs.readFile(new URL('../config/nmls/pe-course/units
 const html=await fs.readFile(new URL('../public/statecourse/student/pe-course/index.html',import.meta.url),'utf8');
 const helper=await fs.readFile(new URL('../public/statecourse/student/pe-course/reading.mjs',import.meta.url),'utf8');
 const courseCode=await fs.readFile(new URL('../public/statecourse/student/pe-course/course.mjs',import.meta.url),'utf8');
+const pageModules=(await Promise.all(['checks.mjs','video.mjs'].map(name=>fs.readFile(new URL('../public/statecourse/student/pe-course/'+name,import.meta.url),'utf8')))).map(s=>s.replaceAll(/export /g,'')).join('\n');
 const until=async(fn)=>{for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}assert.fail('Reader DOM condition did not become true');};
 const modulePath=process.env.PE_JSDOM_MODULE;
 test('preserved reader navigation, interruption recovery and actor boundary',{skip:!modulePath},async t=>{
@@ -31,7 +32,7 @@ test('preserved reader navigation, interruption recovery and actor boundary',{sk
   };
   // Delivery policy is deliberately mocked here; native integration tests own it.
   const mockPolicy='const installPeOilControls=options=>{window.__readingPolicy=options;return {accept(){},enforce(){},token(){return 0;},close(){}};};\n';
-  w.eval(mockPolicy+helper.replaceAll(/export /g,'')+'\n'+courseCode.replace(/^import .*from '\.\/(?:reading|pe-oil-controls)\.mjs';\n/gm,''));
+  w.eval(mockPolicy+helper.replaceAll(/export /g,'')+'\n'+pageModules+'\n'+courseCode.replace(/^import .*from '\.\/(?:reading|pe-oil-controls|checks|video)\.mjs';\n/gm,''));
   await until(()=>offline?$('status').textContent.includes('unavailable'):!$('activity').hidden&&!$('unit').disabled);
   return {w,$,requests,storage:()=>Object.fromEntries(Object.keys(w.sessionStorage).map(k=>[k,w.sessionStorage.getItem(k)])),switchOnUnit:id=>{switchOn=id;},deny:()=>{denied=true;},holdSnapshot:()=>{let release;const control={started:false,wait:new Promise(r=>{release=r;}),release:()=>release()};hold=control;return control;}};
  }

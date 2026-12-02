@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {peCourseFixture,ids} from './helpers/pe-course-fixture.mjs';
 import {PE_COURSE_UNITS} from '../config/nmls/pe-course-definition.mjs';
+import {sectionChecksFor} from '../config/nmls/pe-course-checks.mjs';
 import {createPeCourseHandler} from '../netlify/functions/_lib/nmls-pe-course-http.mjs';
 const text='Synthetic learner analysis: separate the source evidence, missing decision and responsible next owner.';
 const until=async(fn)=>{for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}assert.fail('DOM condition did not become true');};
@@ -13,7 +14,7 @@ test('25-unit workbench DOM→HTTP→SQL contribution, navigation and interrupte
  const {JSDOM}=await import(pathToFileURL(process.env.PE_JSDOM_MODULE));
  const f=await peCourseFixture();t.after(()=>f.db.close());await f.enable();
  const html=await fs.readFile(new URL('../public/statecourse/student/pe-course/index.html',import.meta.url),'utf8');
- const code=(await Promise.all(['reading.mjs','pe-oil-controls.mjs','course.mjs'].map(name=>fs.readFile(new URL('../public/statecourse/student/pe-course/'+name,import.meta.url),'utf8')))).map(s=>s.replace(/^import .*;\n/gm,'').replace(/^export /gm,'')).join('\n');
+ const code=(await Promise.all(['reading.mjs','pe-oil-controls.mjs','checks.mjs','video.mjs','course.mjs'].map(name=>fs.readFile(new URL('../public/statecourse/student/pe-course/'+name,import.meta.url),'utf8')))).map(s=>s.replace(/^import .*;\n/gm,'').replace(/^export /gm,'')).join('\n');
  const tabs=[];
  async function tab(actor,role='student'){
   const dom=new JSDOM(html,{url:`http://local/student/pe-course/?course=${ids.course}&role=${role}`,runScripts:'outside-only',pretendToBeVisual:true});tabs.push(dom);const w=dom.window;
@@ -29,10 +30,25 @@ test('25-unit workbench DOM→HTTP→SQL contribution, navigation and interrupte
  const submit=async(tab,expected)=>{tab.$('response').value=text;tab.$('contribution').dispatchEvent(new tab.w.Event('submit',{bubbles:true,cancelable:true}));await until(expected);};
  const open=async(tab,unitId)=>{tab.$('unit').value=unitId;tab.$('unit').dispatchEvent(new tab.w.Event('change'));await until(()=>tab.$('title').textContent.includes(unitId));await until(()=>!tab.$('unit').disabled);};
  const count=async(actor,kind)=>(await f.db.query('select count(*)::int n from pe_course_events where actor_id=$1 and kind=$2',[actor,kind])).rows[0].n;
+ // Answers every section check of the open unit through the page: read on to each check,
+ // try a wrong option first (feedback, no pass), then the right one.
+ const answerChecks=async(tab,unitId)=>{
+  for(const item of sectionChecksFor(unitId)){
+   const box=()=>tab.w.document.querySelector(`[data-item="${item.id}"]`);
+   await until(()=>box());
+   for(let i=0;i<60&&!box().querySelector('input');i++){tab.$('readingContinue').click();await new Promise(r=>setTimeout(r,5));}
+   const wrong=['A','B','C','D'].find(c=>c!==item.correctChoice);
+   const pick=async letter=>{const radio=box().querySelector(`input[value="${letter}"]`);radio.checked=true;radio.dispatchEvent(new tab.w.Event('change'));await until(()=>!box().querySelector('[data-action=check]').disabled);box().querySelector('[data-action=check]').click();};
+   await pick(wrong);await until(()=>box()?.querySelector('.check-feedback'));assert.equal(box().querySelector('.check-passed'),null,'a wrong answer does not pass');
+   await pick(item.correctChoice);await until(()=>box()?.querySelector('.check-passed'));
+  }
+ };
  await t.test('a unit without an assignment asks for no writing and completes on study time',async()=>{
   const unit=PE_COURSE_UNITS.find(u=>u.unit==='1A');
   assert.equal(a.$('contribution').dataset.operation,'');assert.equal(a.$('send').hidden,true);assert.equal(a.$('response').hidden,true);assert.equal(a.$('target').hidden,true);
-  await f.observeTo(ids.a,'1A',unit.plannedMs);a.$('refresh').click();await until(()=>a.$('contribution').dataset.operation==='complete');
+  await f.observeTo(ids.a,'1A',unit.plannedMs);a.$('refresh').click();await until(()=>a.$('progress').textContent.includes('ready-to-complete'));
+  assert.equal(a.$('contribution').dataset.operation,'','time alone does not offer completion while section checks are open');assert.match(a.$('prompt').textContent,/section checks/);
+  await answerChecks(a,'1A');await until(()=>a.$('contribution').dataset.operation==='complete');
   assert.equal(a.$('send').hidden,false);assert.equal(a.$('send').textContent,'Mark unit complete');assert.equal(a.$('response').hidden,true);
   await submit(a,()=>a.$('progress').textContent.includes('Stage: complete'));
   assert.equal((await f.state(ids.a,'1A')).stage,'complete');assert.equal(await count(ids.a,'complete'),1);assert.equal(await count(ids.a,'submit'),0);
@@ -58,7 +74,8 @@ test('25-unit workbench DOM→HTTP→SQL contribution, navigation and interrupte
  });
  await t.test('the assignment unit completes only after feedback and the full study time',async()=>{
   assert.equal(a.$('contribution').dataset.operation,'');
-  await f.observeTo(ids.a,'3A',unit.plannedMs);a.$('refresh').click();await until(()=>a.$('contribution').dataset.operation==='complete'&&!a.$('send').disabled);
+  await f.observeTo(ids.a,'3A',unit.plannedMs);a.$('refresh').click();await until(()=>a.$('progress').textContent.includes('ready-to-complete'));
+  await answerChecks(a,'3A');await until(()=>a.$('contribution').dataset.operation==='complete'&&!a.$('send').disabled);
   await submit(a,()=>a.$('progress').textContent.includes('Stage: complete'));assert.equal((await f.state(ids.a,'3A')).stage,'complete');
   assert.equal(await count(ids.a,'complete'),2);
  });

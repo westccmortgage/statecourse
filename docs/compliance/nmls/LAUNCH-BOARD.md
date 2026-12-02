@@ -25,8 +25,9 @@ Admin console read-back on production the same day: the program list contains on
 `nmls-ce-2026-national-training`; the Course video pipeline holds one asset in total (a
 California lesson, 0 of 13 release conditions) and no PE video.
 
-Still open before any PE filing claim or learner access: the five draft SQL files under
-`database/drafts/` are not applied to the hosted database; `STATECOURSE_PE_COURSE_ENABLED`,
+Still open before any PE filing claim or learner access: the PE draft SQL files under
+`database/drafts/` (workbench, check items, questions, instructor notices, final) are not
+applied to the hosted database; `STATECOURSE_PE_COURSE_ENABLED`,
 `STATECOURSE_PE_FINAL_ENABLED` and `STATECOURSE_PE03_COHORT_ENABLED` are unset; no ROCS V4
 document is registered for the PE roster flow; no roster, named delivery instructor or schedule
 exists; every table hard-codes credit, certificate and banking eligibility to false; the learner
@@ -79,7 +80,12 @@ same pages should confirm before this is relied on in a filing.
   `/api/student/pe-question`, `/api/admin/pe-question`, section on the course page). A learner
   receives only their own thread; the instructor receives all threads; records are immutable and
   award no time or credit. Seven tests pass on embedded PostgreSQL and a DOM; removing the
-  per-learner filter makes the privacy test fail. No instructor notification exists yet.
+  per-learner filter makes the privacy test fail. Instructor notices (2026-12-01, second pass):
+  a question, written assignment or final case writes an in-app notice for the assigned
+  instructor in the same transaction, without the learner's text
+  (`database/drafts/pe-course-instructor-notices.sql`, "New for you" on the instructor course
+  page). **LOCAL PASS / NOT DEPLOYED.** Email or text delivery is not built (owner decision on
+  channel and address).
 - Live text room (4.1 n): source kept but off the course page and behind a second switch,
   `STATECOURSE_PE_LIVE_ROOM_ENABLED`, because it lets learners read each other.
 - Delivery model decided by the owner 2026-12-01: reading-first with one intro video of at most
@@ -87,12 +93,19 @@ same pages should confirm before this is relied on in a filing.
   video segment to five minutes and sets no required share of video), a check after each reading
   section, a quiz per module, five instructor-reviewed written assignments (3A, 4B, 5A, 6B, 7B),
   two final cases, the 25-question exam, tracks of 5, 10 or 14 days. **SOURCE PRESENT / LOCAL PASS /
-  RUNTIME PARTLY CHANGED / NOT DEPLOYED.** `config/nmls/pe-delivery-model.mjs`,
-  `docs/nmls-pe/delivery-outline.md`; four tests, each rule shown to fail when broken. The
-  unit flow in the database draft, service and course page now follows the model (no peer step,
-  written work only in the five assignment units, completion on study time); section checks,
-  module quizzes, the video slot, tracks and the final module's per-unit instructor checks do not
-  yet. Status and remaining items: `docs/engineering/pe-delivery-reading-first-2026-12-01.md`. No video is recorded. Planned
+  RUNTIME FOLLOWS THE MODEL / NOT DEPLOYED.** `config/nmls/pe-delivery-model.mjs`,
+  `docs/nmls-pe/delivery-outline.md`. Second pass 2026-12-01: automatic section checks and
+  module quizzes from the 100 reviewed public practice items (no new question written; PE01/PE02
+  unit placement pending SME confirmation); final eligibility is now 25 units, 5 reviewed
+  assignments, 8 quizzes passed, 2 final cases (the 25 instructor-reviewed learning checks are
+  removed); one video slot per unit through the Course video pipeline, capped at 300 seconds,
+  shown only with captions, transcript and reviewed call-outs (none exist, so no unit shows a
+  video yet); per-learner tracks with the 30-day start window, never past the offering; retired
+  peer/revision texts no longer sent. 21 rules each shown to fail a test when broken
+  (`scripts/pe-break-each-rule.py`). Not verified: real-browser runs (native PostgreSQL and
+  Chromium needed; scripts rewritten, not run), native integration tests, signed playback of a
+  released PE video. Deployment runbook written, not run: `docs/nmls-pe/deployment-runbook.md`.
+  Status: `docs/engineering/pe-delivery-reading-first-2026-12-01.md`. No video is recorded. Planned
   minutes are not validated; text-first delivery makes the timing study the deciding evidence.
 - 4.5: NMLS may require a technical evaluation during a live offering, after conditional
   approval and together with the 4.3.9 time study, using a student login and an instructor or
