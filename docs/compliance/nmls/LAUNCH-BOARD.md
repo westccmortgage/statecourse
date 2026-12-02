@@ -82,9 +82,16 @@ same pages should confirm before this is relied on in a filing.
   per-learner filter makes the privacy test fail. No instructor notification exists yet.
 - Live text room (4.1 n): source kept but off the course page and behind a second switch,
   `STATECOURSE_PE_LIVE_ROOM_ENABLED`, because it lets learners read each other.
-- The 25-unit peer-response and revision workbench from PR 24 no longer matches the decided
-  design and is to be reduced to video, quizzes, a small number of instructor-reviewed
-  assignments and the final. Not yet changed.
+- Delivery model decided by the owner 2026-12-01: reading-first with one intro video of at most
+  five minutes per unit (25 videos, at most 125 minutes; Functional Specification 4.3.5 limits a
+  video segment to five minutes and sets no required share of video), a check after each reading
+  section, a quiz per module, five instructor-reviewed written assignments (3A, 4B, 5A, 6B, 7B),
+  two final cases, the 25-question exam, tracks of 5, 10 or 14 days. **SOURCE PRESENT AS DATA /
+  LOCAL PASS / RUNTIME NOT YET CHANGED.** `config/nmls/pe-delivery-model.mjs`,
+  `docs/nmls-pe/delivery-outline.md`; four tests, each rule shown to fail when broken. The
+  running PE code still enforces the retired peer-and-revision flow; the gap is listed in
+  `docs/engineering/pe-delivery-reading-first-2026-12-01.md`. No video is recorded. Planned
+  minutes are not validated; text-first delivery makes the timing study the deciding evidence.
 - 4.5: NMLS may require a technical evaluation during a live offering, after conditional
   approval and together with the 4.3.9 time study, using a student login and an instructor or
   administrative login.
