@@ -63,6 +63,17 @@ same pages should confirm before this is relied on in a filing.
   instructor-to-student and student-to-student interaction, and the format policy names
   synchronous or asynchronous activities. **VERIFY** against an actual approved course room and,
   before filing, with NMLS staff.
+- Reference course inspected 2026-12-01 (a completed learner account, shown by its holder's
+  arrangement with the owner): Mortgage Educators "20 Hour Comprehensive Pre-Licensing Course
+  #2161 (14-Day Track)" on the 360training LMS. The learner record shows first access 01/16/2026,
+  completion 01/27/2026, 247 quizzes attempted, one final attempt, 18 h 39 min total time. The
+  course content itself cannot be reopened after completion. The provider's public course pages
+  describe: six chapters in sections of about five minutes, each followed by a short quiz or
+  case study; a quiz at the end of each chapter; five short-response homework assignments graded
+  by the instructor on business days; two final case studies; a 25-question end-of-course
+  assessment; start allowed Tuesday to Friday in business hours; 14 days to finish. No
+  learner-to-learner activity is described. This is the model the PE design follows.
+  [Course page](https://mortgageeducators.com/component/virtuemart/nmls-20-hour-safe-comprehensive-pre-license-online-instructor-led-mortgage-license-training-test-prep-bundle-detail)
 - "Ask your instructor": **SOURCE PRESENT / LOCAL PASS / NOT DEPLOYED.** Private written thread
   between one learner and the assigned instructor (`database/drafts/pe-course-questions.sql`,
   `/api/student/pe-question`, `/api/admin/pe-question`, section on the course page). A learner
