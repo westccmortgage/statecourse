@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dbRequest, rpc } from "./db.mjs";
 import { inspectScreen, deliveriesForCourse, indexedCourseIds } from "../../../config/course-screen-index.mjs";
 import { logConsoleAction } from "./staff-session.mjs";
+import { PE_VIDEO_COURSE_ID, PE_VIDEO_MAX_SECONDS } from "../../../config/nmls/pe-course-video.mjs";
 
 /*
  * The upload -> review -> placement chain, driven from the console instead of from a
@@ -677,8 +678,17 @@ async function readiness(assetKey) {
 
 /* ── step four: placement ──────────────────────────────────────────────────────────────── */
 
+/* SAFE PE unit intros: Functional Specification 4.3.5 limits each segment to five minutes. */
+export function assertPeVideoDuration(asset) {
+  if (asset.course_id === PE_VIDEO_COURSE_ID && !(Number(asset.duration_seconds) > 0 && Number(asset.duration_seconds) <= PE_VIDEO_MAX_SECONDS)) {
+    throw Object.assign(new Error("pe_video_over_five_minutes"), { statusCode: 409, detail: { durationSeconds: asset.duration_seconds ?? null, maxSeconds: PE_VIDEO_MAX_SECONDS } });
+  }
+  return asset;
+}
+
 export async function placeAsset({ staff, input }) {
   const asset = await assetInScope(staff, String(input.assetKey || "").trim());
+  assertPeVideoDuration(asset);
   const state = await readiness(asset.asset_key);
   if (!state.readiness?.release_ready) {
     throw Object.assign(new Error("video_release_gate_incomplete"), {
